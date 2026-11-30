@@ -32,6 +32,28 @@ import { withBase } from '@/utils/url';
         <li><strong>Tools over repetition.</strong> If I do something twice, it becomes a CLI command, a script or an agent skill.</li>
       </ul>
 
+      <h2>How I work</h2>
+      <ul>
+        <li><strong>Design first, then build.</strong> Decisions go into a short workbook — a proposal per item with an agree/change drop-down — and only once they&apos;re settled does the build start.</li>
+        <li><strong>Build the whole thing.</strong> I&apos;d rather hand over a finished file, script or task than a list of steps for someone else to click through.</li>
+        <li><strong>Exact instructions when someone else runs it.</strong> Numbered steps, what to expect, and what to send back.</li>
+        <li><strong>Read-only until proven otherwise.</strong> Diagnostics are SELECT-only queries and dry runs; anything destructive gets an explicit yes, one action at a time.</li>
+        <li><strong>Clearly labelled test data</strong>, kept on throwaway environments and swept up afterwards.</li>
+        <li><strong>Check against the docs.</strong> If something has to be right, I verify it against official documentation and say plainly what can&apos;t be verified.</li>
+        <li><strong>Write it down once.</strong> Fixes, gotchas and decisions go into a second brain, and repeatable lessons get packaged as agent skills.</li>
+        <li><strong>Docs for three audiences</strong> — developer, business and end user — rather than one document that serves nobody.</li>
+      </ul>
+
+      <h2>Recent work</h2>
+      <ul>
+        <li><strong>ERP to CRM integration.</strong> An ERP-to-Dynamics 365 sync through a staging database, with near-real-time updates driven by a last-modified watermark plus a periodic full extract — no triggers or change tracking, so nothing ever writes to the ERP. The integration tasks are generated from code rather than built in the vendor designer.</li>
+        <li><strong>AI agent delivery trial.</strong> A loop that refines a work item into a story, builds it in a dev environment and reviews it before a draft PR. Measuring every run cut the cost per work item from about $3.65 to $0.38.</li>
+        <li><strong>Portal security review.</strong> A read-only audit of a Power Pages site covering web roles, every table permission, Web API settings, security headers and secrets left in site settings, ending in a ranked list of fixes.</li>
+        <li><strong>Customer portal and licensing.</strong> A Power Pages customer portal for support and licensing, plus a licence-check core for Dataverse products that handles licence keys, Marketplace seats and read-only fallback.</li>
+        <li><strong>Health checks and dashboards.</strong> A read-only environment health-check site with alerts, and a self-hosted Grafana + Postgres dashboard for tool and agent run logs.</li>
+        <li><strong>Developer tools.</strong> A Chrome side-panel extension for D365 form, metadata and Web API work, and a cross-platform desktop front end for my CLI tooling.</li>
+      </ul>
+
       <h2>What I&apos;m working on</h2>
       <ul>
         <li><strong>Dataverse CLI tooling</strong> in .NET — schema-as-code, write guards, fast deploys of plug-ins, web resources and ribbons.</li>
