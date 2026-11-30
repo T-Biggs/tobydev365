@@ -1,0 +1,125 @@
+---
+import { withBase } from '@/utils/url';
+
+interface Props {
+  src: string;
+  alt: string;
+  caption?: string;
+  fig?: string;
+  source?: string; // optional path to .excalidraw source file in /diagrams/
+  adaptDark?: boolean;
+}
+
+const {
+  src,
+  alt,
+  caption,
+  fig = 'FIG.',
+  source,
+  adaptDark = true,
+} = Astro.props;
+
+const imgSrc = withBase(src);
+const sourceHref = source ? withBase(source) : undefined;
+const uid = `excalidraw-${Math.random().toString(36).slice(2, 9)}`;
+---
+
+<figure class="not-prose my-8 border border-[var(--rule)] bg-[var(--surface)] shadow-[4px_4px_0_0_var(--rule)]">
+  <!-- Drafting plate top bar -->
+  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] bg-[var(--paper)] px-3.5 py-2 font-mono text-[11px] text-[var(--ink-muted)]">
+    <div class="flex items-center gap-2">
+      <span class="font-semibold text-[var(--cobalt)]">{fig}</span>
+      <span class="text-[var(--rule)]">//</span>
+      <span class="uppercase tracking-wider">Excalidraw Diagram</span>
+    </div>
+    <div class="flex items-center gap-2">
+      {sourceHref && (
+        <a
+          href={sourceHref}
+          download
+          class="border border-[var(--rule)] bg-[var(--surface)] px-2 py-0.5 text-[10px] hover:border-[var(--cobalt)] hover:text-[var(--cobalt)] transition-colors"
+        >
+          .EXCALIDRAW ↓
+        </a>
+      )}
+      <button
+        type="button"
+        data-excalidraw-open={uid}
+        class="border border-[var(--rule)] bg-[var(--surface)] px-2 py-0.5 text-[10px] hover:border-[var(--rule-strong)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+      >
+        ZOOM ⤢
+      </button>
+    </div>
+  </div>
+
+  <!-- Diagram viewport -->
+  <div class="bg-drafting-dots p-4 sm:p-6 overflow-x-auto">
+    <button
+      type="button"
+      data-excalidraw-open={uid}
+      aria-label={`Expand diagram: ${alt}`}
+      class="block w-full cursor-zoom-in text-left"
+    >
+      <img
+        src={imgSrc}
+        alt={alt}
+        loading="lazy"
+        class:list={[
+          'mx-auto max-h-[540px] w-auto max-w-full rounded-xs bg-white p-2 sm:p-4 border border-[var(--rule)]/60',
+          adaptDark && 'excalidraw-adapt',
+        ]}
+      />
+    </button>
+  </div>
+
+  {caption && (
+    <figcaption class="border-t border-[var(--rule)] px-4 py-2.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+      <span class="font-mono font-semibold text-[var(--ink)] mr-1.5">{fig}</span>
+      {caption}
+    </figcaption>
+  )}
+</figure>
+
+<!-- Full-screen zoom lightbox -->
+<dialog
+  id={uid}
+  aria-label={alt}
+  class="m-auto max-h-[92vh] max-w-[94vw] border-2 border-[var(--rule-strong)] bg-[var(--surface)] p-0 shadow-[8px_8px_0_0_var(--shadow-hard)] backdrop:bg-black/60 backdrop:backdrop-blur-[2px]"
+>
+  <div class="flex items-center justify-between gap-4 border-b border-[var(--rule)] bg-[var(--paper)] px-4 py-2.5 font-mono text-xs text-[var(--ink-muted)]">
+    <span class="truncate text-[var(--ink)]">{fig} — {alt}</span>
+    <button
+      type="button"
+      data-excalidraw-close={uid}
+      class="shrink-0 border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1 text-[11px] hover:border-[var(--rule-strong)] hover:text-[var(--ink)] cursor-pointer"
+    >
+      CLOSE [ESC]
+    </button>
+  </div>
+  <div class="max-h-[82vh] overflow-auto p-4 sm:p-6 bg-drafting-dots">
+    <img
+      src={imgSrc}
+      alt={alt}
+      class:list={[
+        'mx-auto h-auto max-w-none min-w-[min(900px,84vw)] bg-white p-4 border border-[var(--rule)]',
+        adaptDark && 'excalidraw-adapt',
+      ]}
+    />
+  </div>
+</dialog>
+
+<script is:inline define:vars={{ uid }}>
+  (() => {
+    const dialog = document.getElementById(uid);
+    if (!dialog) return;
+    document.querySelectorAll(`[data-excalidraw-open="${uid}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => dialog.showModal());
+    });
+    document.querySelectorAll(`[data-excalidraw-close="${uid}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => dialog.close());
+    });
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+  })();
+</script>

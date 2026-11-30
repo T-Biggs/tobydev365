@@ -1,0 +1,119 @@
+---
+import { withBase } from '@/utils/url';
+const pagefindJsUrl = withBase('/pagefind/pagefind.js');
+---
+
+<dialog
+  id="search-dialog"
+  aria-label="Search articles and builds"
+  class="m-auto w-[min(640px,92vw)] border-2 border-[var(--rule-strong)] bg-[var(--surface)] p-0 text-[var(--ink)] shadow-[8px_8px_0_0_var(--shadow-hard)] backdrop:bg-black/45 backdrop:backdrop-blur-[2px]"
+>
+  <div class="flex items-center justify-between border-b border-[var(--rule)] px-4 py-3">
+    <div class="flex flex-1 items-center gap-2.5">
+      <svg class="h-4 w-4 text-[var(--cobalt)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input
+        id="search-input"
+        type="search"
+        placeholder="Search articles, builds, tags..."
+        autocomplete="off"
+        class="w-full bg-transparent text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none"
+      />
+    </div>
+    <button
+      type="button"
+      data-close-search
+      class="ml-3 border border-[var(--rule)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)] hover:border-[var(--rule-strong)] hover:text-[var(--ink)] cursor-pointer"
+    >
+      ESC
+    </button>
+  </div>
+
+  <div id="search-results" class="max-h-[60vh] overflow-y-auto p-4 space-y-2 text-sm">
+    <p class="font-mono text-xs text-[var(--ink-faint)]">
+      Type to search across all published articles and builds.
+    </p>
+  </div>
+</dialog>
+
+<script is:inline define:vars={{ pagefindJsUrl }}>
+  (() => {
+    const dialog = document.getElementById('search-dialog');
+    const input = document.getElementById('search-input');
+    const resultsEl = document.getElementById('search-results');
+    if (!dialog || !input || !resultsEl) return;
+
+    let pagefind = null;
+    let loadFailed = false;
+
+    const loadPagefind = async () => {
+      if (pagefind || loadFailed) return pagefind;
+      try {
+        pagefind = await import(pagefindJsUrl);
+        await pagefind.init();
+        return pagefind;
+      } catch {
+        loadFailed = true;
+        resultsEl.innerHTML =
+          '<p class="font-mono text-xs text-[var(--ink-muted)]">Search index is generated on <code>npm run build</code>. Run a build or preview to test live search.</p>';
+        return null;
+      }
+    };
+
+    const openDialog = async () => {
+      dialog.showModal();
+      input.focus();
+      await loadPagefind();
+    };
+
+    document.querySelectorAll('[data-open-search]').forEach((btn) => {
+      btn.addEventListener('click', openDialog);
+    });
+
+    dialog.querySelector('[data-close-search]')?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (dialog.open) dialog.close();
+        else openDialog();
+      }
+    });
+
+    let timer;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const query = input.value.trim();
+      if (!query) {
+        resultsEl.innerHTML =
+          '<p class="font-mono text-xs text-[var(--ink-faint)]">Type to search across all published articles and builds.</p>';
+        return;
+      }
+      timer = setTimeout(async () => {
+        const pf = await loadPagefind();
+        if (!pf) return;
+        const search = await pf.search(query);
+        if (!search.results.length) {
+          resultsEl.innerHTML = `<p class="font-mono text-xs text-[var(--ink-muted)]">No matches for "${query.replace(/</g, '&lt;')}".</p>`;
+          return;
+        }
+        const items = await Promise.all(search.results.slice(0, 8).map((r) => r.data()));
+        resultsEl.innerHTML = items
+          .map(
+            (item) => `
+            <a href="${item.url}" class="block border border-[var(--rule)] bg-[var(--paper)] p-3 hover:border-[var(--cobalt)] transition-colors">
+              <div class="font-display text-sm font-semibold text-[var(--ink)]">${item.meta?.title || item.url}</div>
+              <p class="mt-1 text-xs text-[var(--ink-muted)] line-clamp-2">${item.excerpt || ''}</p>
+            </a>
+          `,
+          )
+          .join('');
+      }, 140);
+    });
+  })();
+</script>

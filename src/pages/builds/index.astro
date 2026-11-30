@@ -1,0 +1,114 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import StatusBadge from '@/components/StatusBadge.astro';
+import { withBase } from '@/utils/url';
+
+const builds = (
+  await getCollection('builds', ({ data }) => (import.meta.env.PROD ? !data.draft : true))
+).sort((a, b) => a.data.order - b.data.order);
+
+const statuses = ['All', 'Shipped', 'Active', 'Lab', 'Archived'];
+---
+
+<BaseLayout title="Builds" description="Tools, extensions, experiments, and engineering projects I have built.">
+  <section class="border-b border-[var(--rule)] bg-drafting-grid">
+    <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div class="font-mono text-xs uppercase tracking-widest text-[var(--vermilion)]">02 // Workshop Showcase</div>
+      <h1 class="mt-2 font-display text-3xl font-bold text-[var(--ink)] sm:text-4xl">Builds &amp; Projects</h1>
+      <p class="mt-3 max-w-2xl text-base text-[var(--ink-muted)]">
+        Tools, CLIs, side projects, and technical experiments — what problem they solve, how they are architected, and what I learned building them.
+      </p>
+
+      <div class="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Filter builds by status">
+        {statuses.map((st, idx) => (
+          <button
+            type="button"
+            data-filter-status={st}
+            class:list={[
+              'status-btn border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors cursor-pointer',
+              idx === 0
+                ? 'border-[var(--rule-strong)] bg-[var(--vermilion)] text-white'
+                : 'border-[var(--rule)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--rule-strong)] hover:text-[var(--ink)]',
+            ]}
+          >
+            {st}
+          </button>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
+    <div class="grid gap-6 md:grid-cols-2">
+      {builds.map((build, idx) => (
+        <a
+          href={withBase(`/builds/${build.id}`)}
+          data-status={build.data.status}
+          class="build-card plate-card group flex flex-col justify-between p-6"
+        >
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <span class="font-mono text-xs text-[var(--ink-faint)]">
+                {build.data.code ?? `BLD-${String(idx + 1).padStart(2, '0')}`} · {build.data.year}
+              </span>
+              <StatusBadge status={build.data.status} />
+            </div>
+
+            <h2 class="font-display text-2xl font-bold text-[var(--ink)] group-hover:text-[var(--cobalt)] transition-colors">
+              {build.data.title}
+            </h2>
+            <p class="mt-2 text-sm font-medium text-[var(--ink)]">
+              {build.data.tagline}
+            </p>
+            <p class="mt-2 text-sm leading-relaxed text-[var(--ink-muted)]">
+              {build.data.summary}
+            </p>
+
+            {build.data.highlight && (
+              <div class="mt-4 border-l-2 border-[var(--cobalt)] bg-[var(--paper)] px-3 py-2 font-mono text-xs text-[var(--ink)]">
+                {build.data.highlight}
+              </div>
+            )}
+          </div>
+
+          <div class="mt-6 flex items-center justify-between gap-4 border-t border-[var(--rule)] pt-4">
+            <div class="flex flex-wrap gap-1.5">
+              {build.data.stack.map((tech) => (
+                <span class="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+                  {tech}
+                </span>
+              ))}
+            </div>
+            <span class="shrink-0 font-mono text-xs text-[var(--cobalt)]">Spec →</span>
+          </div>
+        </a>
+      ))}
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  (() => {
+    const buttons = document.querySelectorAll('.status-btn');
+    const cards = document.querySelectorAll('.build-card');
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const selected = btn.getAttribute('data-filter-status');
+        buttons.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('bg-[var(--vermilion)]', active);
+          b.classList.toggle('text-white', active);
+          b.classList.toggle('border-[var(--rule-strong)]', active);
+          b.classList.toggle('bg-[var(--surface)]', !active);
+          b.classList.toggle('text-[var(--ink-muted)]', !active);
+          b.classList.toggle('border-[var(--rule)]', !active);
+        });
+        cards.forEach((card) => {
+          const match = selected === 'All' || card.getAttribute('data-status') === selected;
+          card.classList.toggle('hidden', !match);
+        });
+      });
+    });
+  })();
+</script>

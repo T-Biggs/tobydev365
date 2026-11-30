@@ -1,0 +1,71 @@
+---
+import { NAV_LINKS, SITE } from '@/site.config';
+import { withBase } from '@/utils/url';
+
+const year = new Date().getFullYear();
+---
+
+<footer class="mt-20 border-t border-[var(--rule)] bg-[var(--surface)]">
+  <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <div class="grid gap-8 md:grid-cols-12">
+      <div class="md:col-span-6 space-y-3">
+        <div class="font-mono text-xs uppercase tracking-widest text-[var(--cobalt)]">
+          Colophon // {SITE.name}
+        </div>
+        <p class="max-w-md text-sm leading-relaxed text-[var(--ink-muted)]">
+          {SITE.tagline} Built as static HTML with Astro, Markdown, and Excalidraw diagrams — hosted on GitHub Pages.
+        </p>
+      </div>
+
+      <div class="md:col-span-3 space-y-2">
+        <div class="font-mono text-xs uppercase tracking-widest text-[var(--ink-faint)]">Sections</div>
+        <ul class="space-y-1.5 text-sm">
+          {NAV_LINKS.map((link) => (
+            <li>
+              <a
+                href={withBase(link.href)}
+                class="text-[var(--ink-muted)] hover:text-[var(--cobalt)] transition-colors"
+              >
+                <span class="font-mono text-[11px] text-[var(--ink-faint)] mr-1.5">{link.code}</span>
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="md:col-span-3 space-y-2">
+        <div class="font-mono text-xs uppercase tracking-widest text-[var(--ink-faint)]">Feeds & Links</div>
+        <ul class="space-y-1.5 text-sm">
+          <li>
+            <a href={withBase('/rss.xml')} class="text-[var(--ink-muted)] hover:text-[var(--vermilion)] transition-colors">
+              RSS Feed
+            </a>
+          </li>
+          <li>
+            <a href={withBase('/sitemap-index.xml')} class="text-[var(--ink-muted)] hover:text-[var(--cobalt)] transition-colors">
+              Sitemap
+            </a>
+          </li>
+          {SITE.githubUrl && (
+            <li>
+              <a
+                href={SITE.githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-[var(--ink-muted)] hover:text-[var(--cobalt)] transition-colors"
+              >
+                GitHub ↗
+              </a>
+            </li>
+          )}
+        </ul>
+      </div>
+    </div>
+
+    <div class="mt-8 flex flex-col gap-2 border-t border-[var(--rule)] pt-6 font-mono text-xs text-[var(--ink-faint)] sm:flex-row sm:items-center sm:justify-between">
+      <div>© {year} {SITE.name}. Independent personal site — views are my own.</div>
+      <div>PAPER & BLUEPRINT EDITION</div>
+    </div>
+  </div>
+</footer>

@@ -1,0 +1,80 @@
+---
+import { SITE } from '@/site.config';
+
+const { repo, repoId, category, categoryId, mapping, strict, reactionsEnabled, emitMetadata, inputPosition, lang } =
+  SITE.giscus;
+const configured = Boolean(repo && repoId && category && categoryId);
+const isDev = import.meta.env.DEV;
+---
+
+{configured ? (
+  <section class="mt-14 border-t border-[var(--rule)] pt-10" aria-label="Comments">
+    <div class="mb-6 flex items-baseline justify-between">
+      <h2 class="font-display text-lg font-bold text-[var(--ink)]">Discussion</h2>
+      <span class="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-faint)]">
+        Powered by GitHub Discussions
+      </span>
+    </div>
+    <div id="giscus-container" class="giscus"></div>
+    <script
+      is:inline
+      define:vars={{
+        repo,
+        repoId,
+        category,
+        categoryId,
+        mapping,
+        strict,
+        reactionsEnabled,
+        emitMetadata,
+        inputPosition,
+        lang,
+      }}
+    >
+      (() => {
+        const container = document.getElementById('giscus-container');
+        if (!container) return;
+
+        const getGiscusTheme = () =>
+          document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark_dimmed' : 'light';
+
+        const script = document.createElement('script');
+        script.src = 'https://giscus.app/client.js';
+        script.async = true;
+        script.crossOrigin = 'anonymous';
+        script.setAttribute('data-repo', repo);
+        script.setAttribute('data-repo-id', repoId);
+        script.setAttribute('data-category', category);
+        script.setAttribute('data-category-id', categoryId);
+        script.setAttribute('data-mapping', mapping);
+        script.setAttribute('data-strict', strict);
+        script.setAttribute('data-reactions-enabled', reactionsEnabled);
+        script.setAttribute('data-emit-metadata', emitMetadata);
+        script.setAttribute('data-input-position', inputPosition);
+        script.setAttribute('data-theme', getGiscusTheme());
+        script.setAttribute('data-lang', lang);
+        container.appendChild(script);
+
+        document.addEventListener('theme-change', () => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow?.postMessage(
+            { giscus: { setConfig: { theme: getGiscusTheme() } } },
+            'https://giscus.app',
+          );
+        });
+      })();
+    </script>
+  </section>
+) : isDev ? (
+  <section class="mt-14 border border-dashed border-[var(--rule)] bg-[var(--surface)] p-5 font-mono text-xs text-[var(--ink-muted)]">
+    <div class="font-semibold text-[var(--cobalt)] mb-1">// GISCUS COMMENTS READY</div>
+    <p>
+      Once this repo is pushed to GitHub with Discussions enabled, paste your IDs from{' '}
+      <a href="https://giscus.app" target="_blank" rel="noopener noreferrer" class="underline text-[var(--cobalt)]">
+        giscus.app
+      </a>{' '}
+      into <code>src/site.config.ts</code>. This placeholder is hidden in production builds.
+    </p>
+  </section>
+) : null}

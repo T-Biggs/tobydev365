@@ -1,0 +1,44 @@
+---
+interface Props {
+  type?: 'note' | 'tip' | 'gotcha' | 'warning';
+  title?: string;
+}
+
+const { type = 'note', title } = Astro.props;
+
+const config = {
+  note: {
+    label: title ?? 'FIELD NOTE',
+    border: 'border-l-[var(--cobalt)]',
+    badge: 'text-[var(--cobalt)]',
+    bg: 'bg-[var(--cobalt-soft)]',
+  },
+  tip: {
+    label: title ?? 'TIP',
+    border: 'border-l-[var(--teal)]',
+    badge: 'text-[var(--teal)]',
+    bg: 'bg-[var(--teal-soft)]',
+  },
+  gotcha: {
+    label: title ?? 'GOTCHA',
+    border: 'border-l-[var(--vermilion)]',
+    badge: 'text-[var(--vermilion)]',
+    bg: 'bg-[var(--vermilion-soft)]',
+  },
+  warning: {
+    label: title ?? 'WARNING',
+    border: 'border-l-[var(--vermilion)]',
+    badge: 'text-[var(--vermilion)]',
+    bg: 'bg-[var(--vermilion-soft)]',
+  },
+}[type];
+---
+
+<aside class:list={['not-prose my-6 border border-[var(--rule)] border-l-4 p-4 sm:p-5', config.border, config.bg]}>
+  <div class:list={['font-mono text-[11px] font-semibold uppercase tracking-widest mb-2', config.badge]}>
+    // {config.label}
+  </div>
+  <div class="text-sm leading-relaxed text-[var(--ink)] [&>p:last-child]:mb-0 [&>p]:mb-2">
+    <slot />
+  </div>
+</aside>

@@ -1,0 +1,160 @@
+---
+import { NAV_LINKS, SITE } from '@/site.config';
+import { isActivePath, withBase } from '@/utils/url';
+
+const currentPath = Astro.url.pathname;
+---
+
+<header class="sticky top-0 z-40 border-b border-[var(--rule)] bg-[var(--paper)]/95 backdrop-blur-sm">
+  <!-- Thin top specification strip -->
+  <div class="border-b border-[var(--rule)] bg-[var(--surface)] text-[11px] font-mono text-[var(--ink-muted)]">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-1.5 sm:px-6">
+      <div class="flex items-center gap-3">
+        <span class="inline-flex items-center gap-1.5 text-[var(--ink)]">
+          <span class="h-2 w-2 rounded-full bg-[var(--teal)]"></span>
+          DWG // {SITE.name.toUpperCase()}
+        </span>
+        <span class="hidden sm:inline text-[var(--rule)]">|</span>
+        <span class="hidden sm:inline">INDEPENDENT DEV LOG · {SITE.location}</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <a
+          href={withBase('/rss.xml')}
+          class="inline-flex items-center gap-1 hover:text-[var(--vermilion)] transition-colors"
+        >
+          <span class="text-[var(--vermilion)]">●</span> RSS
+        </a>
+        {SITE.githubUrl && (
+          <a
+            href={SITE.githubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-[var(--cobalt)] transition-colors"
+          >
+            GITHUB ↗
+          </a>
+        )}
+      </div>
+    </div>
+  </div>
+
+  <!-- Main navigation bar -->
+  <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <a
+      href={withBase('/')}
+      class="group inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-[var(--ink)]"
+    >
+      <span
+        class="inline-flex h-8 w-8 items-center justify-center border border-[var(--rule-strong)] bg-[var(--surface)] font-mono text-xs font-semibold text-[var(--cobalt)] shadow-[2px_2px_0_0_var(--shadow-hard)] transition-transform group-hover:-translate-x-0.5 group-hover:-translate-y-0.5"
+      >
+        T<span class="text-[var(--vermilion)]">.</span>
+      </span>
+      <span>{SITE.name}</span>
+    </a>
+
+    <!-- Desktop Nav -->
+    <nav aria-label="Primary" class="hidden md:flex items-center gap-1">
+      {NAV_LINKS.map((link) => {
+        const active = isActivePath(currentPath, link.href);
+        return (
+          <a
+            href={withBase(link.href)}
+            class:list={[
+              'group inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium transition-colors rounded-sm',
+              active
+                ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt)] font-semibold'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-muted)]/60',
+            ]}
+          >
+            <span class="font-mono text-[10px] text-[var(--ink-faint)] group-hover:text-[var(--vermilion)]">
+              {link.code}
+            </span>
+            <span>{link.label}</span>
+          </a>
+        );
+      })}
+    </nav>
+
+    <!-- Actions -->
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        data-open-search
+        aria-label="Search site"
+        class="inline-flex items-center gap-2 border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ink-muted)] hover:border-[var(--rule-strong)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+      >
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <span class="hidden sm:inline">Search</span>
+        <kbd class="hidden sm:inline rounded-xs border border-[var(--rule)] bg-[var(--paper)] px-1 text-[10px]">
+          ⌘K
+        </kbd>
+      </button>
+
+      <button
+        type="button"
+        data-theme-toggle
+        aria-label="Toggle Blueprint dark mode"
+        title="Switch between Paper (light) and Blueprint (dark)"
+        class="inline-flex items-center gap-1.5 border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ink-muted)] hover:border-[var(--rule-strong)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+      >
+        <span class="inline-block h-2.5 w-2.5 rounded-full border border-current bg-[var(--cobalt)]"></span>
+        <span class="hidden sm:inline">Theme</span>
+      </button>
+
+      <button
+        type="button"
+        id="mobile-menu-btn"
+        aria-label="Toggle navigation menu"
+        aria-expanded="false"
+        class="inline-flex md:hidden items-center justify-center border border-[var(--rule)] bg-[var(--surface)] p-1.5 text-[var(--ink)] cursor-pointer"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Mobile Nav -->
+  <nav
+    id="mobile-menu"
+    aria-label="Mobile"
+    class="hidden md:hidden border-t border-[var(--rule)] bg-[var(--surface)] px-4 py-3"
+  >
+    <div class="flex flex-col gap-1">
+      {NAV_LINKS.map((link) => {
+        const active = isActivePath(currentPath, link.href);
+        return (
+          <a
+            href={withBase(link.href)}
+            class:list={[
+              'flex items-center justify-between px-3 py-2 font-mono text-xs uppercase tracking-wider',
+              active
+                ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt)] font-semibold'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
+            ]}
+          >
+            <span>{link.label}</span>
+            <span class="text-[var(--ink-faint)]">{link.code}</span>
+          </a>
+        );
+      })}
+    </div>
+  </nav>
+</header>
+
+<script is:inline>
+  (() => {
+    const btn = document.getElementById('mobile-menu-btn');
+    const menu = document.getElementById('mobile-menu');
+    if (!btn || !menu) return;
+    btn.addEventListener('click', () => {
+      const open = !menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', open);
+      btn.setAttribute('aria-expanded', String(!open));
+    });
+  })();
+</script>

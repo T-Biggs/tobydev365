@@ -1,0 +1,35 @@
+---
+title: "Tobydev365"
+tagline: "This site — a daylight-first Astro drafting sheet for deep dives, Excalidraw plates, and build logs."
+summary: "Static Astro + MDX engineering notebook hosted free on GitHub Pages, featuring a Paper & Blueprint theme, Pagefind search, Excalidraw lightbox plates, RSS, Giscus, and an Obsidian promote script."
+status: Shipped
+year: "2026"
+stack: ["Astro 5", "TypeScript", "Tailwind v4", "Excalidraw", "Pagefind", "GitHub Pages"]
+highlight: "Zero-CMS static build · ~0 KB client JS on reading pages"
+featured: true
+order: 1
+code: BLD-01
+---
+
+import Excalidraw from '@/components/Excalidraw.astro';
+
+## Why build it this way
+
+Most developer sites default to either a dark-mode template clone or a hosted platform that locks up your writing. **Tobydev365** is designed like an engineering drafting sheet: warm paper in daylight by default, crisp architectural hierarchy, and a Blueprint Night toggle when you want dark mode.
+
+## Architecture
+
+<Excalidraw
+  src="/diagrams/publishing-pipeline.svg"
+  source="/diagrams/publishing-pipeline.excalidraw"
+  fig="FIG. 01"
+  alt="Tobydev365 publishing architecture"
+  caption="End-to-end flow from private Obsidian vault notes to static HTML on GitHub Pages."
+/>
+
+## Key pieces
+
+- **Content Collections with strict Zod schemas** for both `articles` and `builds`.
+- **Excalidraw component** with click-to-zoom lightbox, downloadable `.excalidraw` source, and automatic dark-mode colour adaptation.
+- **Pagefind static search (`⌘K`)** generated at build time with zero external API keys or servers.
+- **Brain-to-Blog promote script** (`npm run promote`) that strips Obsidian wikilinks, scans for private strings, and drops a ready-to-edit draft into `src/content/articles/`.
