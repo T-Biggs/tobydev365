@@ -1,6 +1,6 @@
 ---
 title: "Recent work: autumn 2026"
-description: "A closer look at what's been on my desk lately: an ERP-to-CRM sync, an AI agent delivery loop, a Power Pages security review, product licensing, monitoring and a few personal tools."
+description: "A closer look at what's been on my desk lately: a Sage 200 to Dynamics 365 sync, an AI agent delivery loop, a Power Pages security review, product licensing, monitoring and a few personal tools."
 pubDate: 2026-11-30
 category: Field Note
 tags: [dynamics-365, power-pages, integration, ai-agents, tooling]
@@ -12,20 +12,20 @@ draft: false
 
 It's been a full couple of months, so here's a round-up of what I've been working on — with a bit more of the detail than I'd normally put in an overview. A few of these will still get proper write-ups of their own later.
 
-## Syncing an ERP into Dynamics 365
+## Syncing Sage 200 into Dynamics 365
 
-The largest project this autumn has been syncing an **on-premises ERP** into **Dynamics 365 in the cloud**, using a **third-party integration platform** to do the heavy lifting in between.
+The largest project this autumn has been syncing **on-premises Sage 200** into **Dynamics 365 in the cloud**, using a **third-party integration platform** to do the heavy lifting in between.
 
 ### The shape of it
 
-Nothing about this is a native Microsoft integration. The ERP runs on a SQL Server inside the customer's own network, Dynamics 365 runs online, and the bridge between them is a commercial integration platform installed on a server on-site. That platform is the only piece that talks to both sides.
+Nothing about this is a native Microsoft integration. Sage 200 runs on a SQL Server inside the customer's own network, Dynamics 365 runs online, and the bridge between them is a commercial integration platform installed on a server on-site. That platform is the only piece that talks to both sides.
 
 Data moves in two hops:
 
-1. **ERP → staging.** Stored procedures read the ERP through read-only, no-lock views and write into a staging database on the same on-premises SQL Server. The ERP covers several trading companies, and each one is extracted the same way.
+1. **Sage → staging.** Stored procedures read Sage through read-only, no-lock views and write into a staging database on the same on-premises SQL Server. The customer has several Sage companies, and each one is extracted the same way.
 2. **Staging → Dynamics 365.** An integration task loops over the rows waiting to go, pushes each one to Dynamics 365 through the platform's CRM connector, and marks it as processed or failed back in staging.
 
-I went through staging rather than straight from the ERP to the cloud for a few reasons:
+I went through staging rather than straight from Sage to the cloud for a few reasons:
 
 - **It stores the Dynamics 365 record IDs.** Once a row has been created, every later update goes straight to the right record without a search.
 - **It's restartable per row.** If the connection drops halfway through, the next run carries on from where it stopped rather than starting again.
@@ -34,7 +34,7 @@ I went through staging rather than straight from the ERP to the cloud for a few 
 
 ### The constraint
 
-The ERP is the system of record, and the one rule I set at the start was that **nothing ever writes to it**. That ruled out database triggers and change tracking straight away — both would have given near-instant updates, but both mean changing the ERP's database, which brings upgrade and support risk I didn't want to own.
+Sage is the system of record, and the one rule I set at the start was that **nothing ever writes to it**. That ruled out database triggers and change tracking straight away — both would have given near-instant updates, but both mean changing Sage's databases, which brings upgrade and support risk I didn't want to own.
 
 ### How the sync works
 
@@ -148,4 +148,4 @@ This one builds its forms dynamically from the CLI's own list of commands and ru
 
 ---
 
-That's most of it for autumn. I'll write up the more interesting pieces properly over the next few weeks — the agent costs and the ERP sync are top of the list.
+That's most of it for autumn. I'll write up the more interesting pieces properly over the next few weeks — the agent costs are next; the Sage sync already has its own deep dive, "Syncing on-premises Sage 200 into Dynamics 365 without ever writing to Sage".
