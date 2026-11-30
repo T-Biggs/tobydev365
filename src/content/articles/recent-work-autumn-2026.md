@@ -1,41 +1,48 @@
 ---
 title: "Recent work: autumn 2026"
-description: "A round-up of what I've been building lately — an ERP-to-CRM sync, an AI agent delivery trial, a portal security review, licensing, dashboards and developer tools."
+description: "What I've been up to lately — an ERP-to-CRM sync, letting AI agents loose on real work items, a portal security review, licensing, dashboards and a couple of tools I built for myself."
 pubDate: 2026-11-30
 category: Field Note
 tags: [dynamics-365, power-pages, integration, ai-agents, tooling]
 featured: false
 code: ART-03
+relatedBuild: atlas
 draft: false
 ---
 
-A quick round-up of what's been on my desk over the last couple of months. Each of these will probably get its own write-up; this is the overview.
+It's been a busy couple of months, so here's a quick look at what's been on my desk. A few of these deserve proper write-ups of their own, and they'll get them — this is the overview.
 
-## ERP to CRM integration
+## Getting an ERP talking to Dynamics 365
 
-An ERP-to-Dynamics 365 sync through a staging database. Updates are near real time: a short schedule checks each record's last-modified timestamp and only extracts what changed, with a periodic full extract as a safety net.
+The biggest piece of work this autumn was a sync from an ERP system into Dynamics 365, via a staging database in the middle.
 
-Database triggers and change tracking were ruled out on purpose — both would have meant writing to the ERP, and the rule was that nothing ever does. The integration tasks themselves are generated from code by patching real exports, rather than built by hand in the vendor designer.
+I wanted it close to real time without touching the ERP itself, so the approach is simple: every few minutes, look at each record's last-modified timestamp and pull across only what changed, with a full extract now and again as a safety net. Triggers and change tracking were tempting, but both mean writing to the ERP, and my rule was that nothing ever does. It's a small rule that made a lot of decisions easy.
 
-## AI agent delivery trial
+The integration tasks themselves I generate from code, by patching real exports, rather than building them in the vendor's drag-and-drop designer. Once you've got fifty near-identical tasks to maintain, you really don't want to be clicking.
 
-A loop that takes a work item, refines it into a user story with acceptance criteria, builds it in a dev environment and reviews it before opening a draft PR.
+## Letting AI agents loose on real work items
 
-Measuring every run was the important part. Once I could see where the tokens went, the cost per work item dropped from about **$3.65 to $0.38**.
+This one's been the most fun. I set up a loop where an agent takes a plain-language work item, turns it into a proper user story with acceptance criteria, builds it in a dev environment, reviews its own work and opens a draft PR.
 
-## Portal security review
+The early runs worked, but they were expensive. What made the difference was logging every single run and actually looking at where the tokens went. Once I could see it, the fixes were fairly obvious, and the cost per work item dropped from about **$3.65 to $0.38**. Lesson learned: measure first, optimise second.
 
-A read-only audit of a Power Pages site: web roles, every table permission, Web API settings, security headers and secrets left in site settings. The output was a ranked list of fixes rather than a wall of findings.
+## A security review of a Power Pages site
 
-## Customer portal and licensing
+I spent some time going through a Power Pages portal with a fine-tooth comb — strictly read-only. Web roles, every single table permission, Web API settings, security headers, and the secrets people leave lying around in site settings (there are always some).
 
-A Power Pages customer portal for support and licensing, plus a licence-check core for Dataverse products. It decides access from a licence key or a Marketplace seat, and falls back to read-only rather than breaking when a licence lapses.
+I tried to make the output useful rather than scary: a ranked list of what to fix first, not a wall of findings nobody gets through.
+
+## A customer portal and licensing
+
+On the building side, I've been working on a Power Pages portal where customers can raise support requests and manage their licences, plus a licence-check core for Dataverse products. It works out access from a licence key or a Marketplace seat, and if a licence lapses it drops to read-only instead of falling over. Nobody likes being locked out of their own data.
 
 ## Health checks and dashboards
 
-A read-only environment health-check site that sends alerts when something drifts, and a self-hosted Grafana + Postgres dashboard that collects run logs from my tools and agents.
+I built a read-only health-check site that keeps an eye on environments and shouts when something drifts. Alongside it, there's a Grafana dashboard running on a Mac mini under my desk that collects a log line from every run of my tools and agents. It's oddly satisfying watching the graphs fill up.
 
-## Developer tools
+## Tools I built for myself
 
-- A Chrome side-panel extension for D365 work: form tools, record and metadata lookups, and a FetchXML / Web API runner.
-- A cross-platform desktop front end for my CLI tooling, which builds its forms straight from the CLI's own command list.
+- A **Chrome side-panel extension** for day-to-day D365 work — form tools, record and metadata lookups, and a FetchXML / Web API runner — because I wanted everything I reach for in one place.
+- A **desktop front end** for my command-line tooling that builds its forms straight from the CLI's own list of commands. It works, but I've parked it — more on that in the Atlas build write-up.
+
+That's the round-up. If any of these sound useful, keep an eye on the feed — the deep dives are coming.

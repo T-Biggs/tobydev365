@@ -1,7 +1,7 @@
 ---
 title: "Atlas"
-tagline: "One toolkit to check, fix and release Dynamics 365 / Power Platform systems safely — from the command line, a website, or an AI agent."
-summary: "A .NET 10 toolkit for D365 delivery: a CLI for building and deploying solutions piece by piece, a read-only health-check site with alerts, an MCP endpoint so AI assistants can ask it questions, and an agent kit that takes work items to a draft PR."
+tagline: "My toolkit for checking, fixing and releasing Dynamics 365 systems without the 3am panic — from the command line, a website, or an AI agent."
+summary: "A .NET 10 toolkit I built for D365 delivery: a CLI that deploys solutions piece by piece, a read-only health-check site with alerts, an MCP endpoint so AI assistants can ask it questions, and an agent kit that takes work items to a draft PR."
 status: Active
 year: "2026"
 stack: [".NET 10", "C#", "Dataverse", "Blazor", "MCP", "Grafana"]
@@ -11,41 +11,47 @@ order: 1
 code: BLD-01
 ---
 
-## Problem
+## Why I built it
 
-Supporting several Dynamics 365 customers at once means the same jobs over and over: checking an environment is healthy, working out what changed, deploying one plug-in or web resource without a full solution import, and answering support tickets that arrive with no detail. Every one of those jobs was a different script, a different portal or a lot of clicking — and every one of them could write to the wrong environment.
+When you look after several Dynamics 365 customers at once, you end up doing the same jobs again and again. Is this environment healthy? What's changed since last week? Can I deploy just this one plug-in without importing the whole solution? And what on earth does this ticket mean?
+
+Every one of those jobs used to be a different script, a different portal or a lot of clicking. Worse, every one of them could quietly write to the wrong environment if I wasn't paying attention. I wanted one place to do all of it, with guard rails I couldn't forget to switch on.
 
 ## What it is
 
-Atlas grew out of a smaller Dataverse CLI and now has four parts:
+Atlas started life as a much smaller Dataverse CLI and kept growing. Today it's four things:
 
-- **CLI** — builds and deploys solutions component by component: schema, plug-ins, web resources, PCF controls, Power Pages and settings.
-- **Health-check website** — runs read-only checks across environments nightly and on demand, stores the results and sends alerts when something drifts.
-- **MCP endpoint** — the same read-only tools exposed to AI assistants, so an agent can ask Atlas questions instead of guessing.
-- **Agent kit** — skills, agents and a guard hook that take a work item from plain-language request to refined story, dev environment and draft PR.
+- **A CLI** that builds and deploys solutions one piece at a time — schema, plug-ins, web resources, PCF controls, Power Pages and settings.
+- **A health-check website** that runs read-only checks across environments every night (or whenever I ask), keeps the results and pings me when something drifts.
+- **An MCP endpoint** that exposes the same read-only tools to AI assistants, so an agent can ask Atlas a question instead of guessing.
+- **An agent kit** — skills, agents and a guard hook — that takes a work item from a plain-language request to a refined story, a dev environment and a draft PR.
 
-A self-hosted Grafana + Postgres dashboard collects a log line from every run, so I can see what was applied, what failed and how long it took.
+There's also a little Grafana + Postgres dashboard on the Mac mini under my desk. Every run sends it a log line, so I can see what got applied, what failed and how long it all took.
 
-## Safety rules
+## The rules I don't bend
 
-- Reads run as the app; **writes run only as a named person**, in dev, or through an approved release pipeline.
-- Read-only credentials are refused if the identity behind them can actually write.
-- Production needs the host typed out before anything changes.
+These are baked in, because I know I'll be tired one day:
+
+- Reads run as the app. **Writes only ever run as a named person**, in dev, or through an approved release pipeline.
+- If a "read-only" login can actually write, Atlas refuses to use it.
+- Before touching production, you have to type the host name out. Annoying on purpose.
 - Snapshots never store secrets, and people are counted, never named.
-- Test records are clearly marked and cleaned up after every run.
+- Test records are clearly labelled and cleaned up after every run.
 
-## The rewrite: core and providers
+## Starting again, properly
 
-The first version was Dataverse-shaped all the way down. The current rewrite splits it into a **platform-neutral core** — check → build → plan → apply → test → record → release — and **providers** for each platform, starting with Dataverse.
+The first version was Dataverse-shaped all the way down, which made it hard to grow. So I'm rewriting it around a **platform-neutral core** — check → build → plan → apply → test → record → release — with **providers** that plug in each platform, Dataverse first.
 
-- **Apply exactly what was reviewed.** `plan` writes a plan file; `apply` takes that file and its hash, re-checks the environment's state while holding the writer lock, and refuses if anything moved.
-- **One writer per environment.** An OS-level file lock keyed by environment stops two agents or CLI runs from writing at the same time.
-- **Strict intent files.** Every unknown key is reported up front, after an earlier version silently dropped two settings and shipped a button that was always visible.
-- **Architecture tests** make sure no platform names or SDKs leak into the core.
+The bits I'm most pleased with:
+
+- **You apply exactly what you reviewed.** `plan` writes a plan file; `apply` takes that file and its hash, re-checks the environment while holding the lock, and refuses if anything has moved underneath it.
+- **One writer per environment.** A file lock keyed by environment means two agents (or me and an agent) can't write to the same place at once.
+- **Strict config files.** Every unknown key gets flagged up front. I added this after an earlier version silently ignored two settings and shipped a button that was visible all the time. That one stung.
+- **Architecture tests** that fail the build if any platform names or SDKs sneak into the core.
 
 ## What I learned
 
-- **Measure agent runs before optimising them.** Logging cost per work item showed where the tokens went; the fixes took runs from about $3.65 to $0.38 each.
-- **Git history beats line blame** for working out which work item owns a shared config entry — the commit that added the related class file is the honest answer.
-- **Cross-platform file locks differ.** On macOS and Linux, .NET reports a held lock as the raw errno (35 or 11), not the Windows sharing-violation codes.
-- **A UI is the last thing to build.** A desktop front end that generated its forms from the CLI's own command list worked, but the effort is better spent on the web site that everyone already uses.
+- **Measure agent runs before you try to make them cheaper.** Once I logged the cost of every work item, it was obvious where the money went. Runs went from about $3.65 to $0.38 each.
+- **Git history is more honest than line blame.** To work out which work item owns an entry in a shared config file, the commit that added the related class file is the real answer.
+- **File locks aren't the same everywhere.** On macOS and Linux, .NET reports a held lock as a raw error number (35 or 11), not the sharing-violation codes you get on Windows. That took a while to spot.
+- **Build the UI last.** I made a desktop app that generated its forms from the CLI's own command list. It worked, but it was rough, and I realised the effort was better spent on the website everyone already uses — so I parked it.

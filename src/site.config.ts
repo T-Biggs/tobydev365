@@ -1,6 +1,6 @@
 export const SITE = {
   name: 'Tobydev365',
-  tagline: 'Field notes, deep dives, and tools built around Dynamics 365, .NET, and modern dev workflows.',
+  tagline: 'My notes, deep dives and the tools I build around Dynamics 365, .NET and the way I like to work.',
   author: 'Toby',
   location: 'UK',
   role: 'Pro-code Dynamics 365 / Power Platform & .NET developer',
