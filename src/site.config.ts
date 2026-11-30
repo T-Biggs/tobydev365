@@ -6,7 +6,7 @@ export const SITE = {
   role: 'Pro-code Dynamics 365 / Power Platform & .NET developer',
   description:
     'Independent engineering notebook and build log by Toby, a UK-based pro-code Dynamics 365 developer — covering Dataverse, Power Platform, .NET CLI tooling, integrations, reverse engineering and AI-assisted delivery.',
-  githubUrl: 'https://github.com/tobydev365',
+  githubUrl: 'https://github.com/T-Biggs',
   linkedinUrl: '',
   email: '',
   // Set up at https://giscus.app once the GitHub repo has Discussions enabled.
