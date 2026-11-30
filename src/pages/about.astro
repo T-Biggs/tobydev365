@@ -17,9 +17,37 @@ import { withBase } from '@/utils/url';
 
   <section class="mx-auto max-w-4xl px-4 py-12 sm:px-6 space-y-10">
     <div class="prose prose-drafting max-w-none">
+      <h2>Who I am</h2>
+      <p>
+        I&apos;m Toby, a UK-based <strong>pro-code Dynamics 365 / Power Platform developer</strong>. Day to day I work across several client tenants at once: model-driven apps, Power Pages portals, Dataverse plug-ins and Custom APIs, and integrations with ERP systems like Sage 200 — plus a fair share of reactive support.
+      </p>
+
+      <h2>How I like to build</h2>
+      <ul>
+        <li><strong>Pro-code over low-code.</strong> C# plug-ins and Custom APIs for transactional logic; Power Automate only for approvals and Office/Teams glue.</li>
+        <li><strong>Author in code, not vendor designers.</strong> Schema, tasks and config live in Git; the product UI is just where things get imported and run.</li>
+        <li><strong>.NET first</strong>, with early-bound types. TypeScript + esbuild + <code>@types/xrm</code> for form scripts, one bundle per form.</li>
+        <li><strong>Native features before workarounds</strong>, and only ever real source data — no invented values.</li>
+        <li><strong>Fewer, better-evidenced attempts.</strong> Controlled single-change experiments on a throwaway environment beat guessing on the real one.</li>
+        <li><strong>Tools over repetition.</strong> If I do something twice, it becomes a CLI command, a script or an agent skill.</li>
+      </ul>
+
+      <h2>What I&apos;m working on</h2>
+      <ul>
+        <li><strong>Dataverse CLI tooling</strong> in .NET — schema-as-code, write guards, fast deploys of plug-ins, web resources and ribbons.</li>
+        <li><strong>AI agent delivery loops</strong> — taking a work item from refined story to a dev environment and draft PR, and measuring cost per item.</li>
+        <li><strong>Reverse-engineering legacy integration formats</strong> so tasks can be generated from code instead of clicked together.</li>
+        <li><strong>Power Pages hardening</strong> — table permissions, Web API settings and sign-in reviews.</li>
+      </ul>
+
+      <h2>My setup</h2>
+      <p>
+        A MacBook Pro (M4 Pro) as the daily driver, a Windows desktop for the Windows-only tools, and a headless Mac mini running Docker and agents. Obsidian as a second brain — which is also where these posts start life.
+      </p>
+
       <h2>What you&apos;ll find here</h2>
       <p>
-        I spend most of my time writing pro-code around <strong>Dynamics 365 / Dataverse</strong>, <strong>.NET</strong>, integrations, and developer tooling — plus experimenting with AI-assisted engineering workflows and reverse-engineering legacy systems when vendor UIs get in the way.
+        Write-ups of Dataverse and Power Platform gotchas, the .NET tooling I build, integration patterns, and experiments with AI-assisted engineering — including reverse-engineering legacy systems when vendor UIs get in the way.
       </p>
       <p>
         Everything here is written in a personal capacity. Client names, private data, and internal details never appear; the focus is strictly on generalisable patterns, reproducible gotchas, and open ideas.

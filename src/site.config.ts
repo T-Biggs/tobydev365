@@ -3,9 +3,9 @@ export const SITE = {
   tagline: 'Field notes, deep dives, and tools built around Dynamics 365, .NET, and modern dev workflows.',
   author: 'Toby',
   location: 'UK',
-  role: 'Pro-code Dynamics 365, .NET & tooling developer',
+  role: 'Pro-code Dynamics 365 / Power Platform & .NET developer',
   description:
-    'Independent engineering notebook and build log by Toby — covering Dynamics 365, Power Platform, .NET tooling, reverse engineering, and AI-assisted delivery.',
+    'Independent engineering notebook and build log by Toby, a UK-based pro-code Dynamics 365 developer — covering Dataverse, Power Platform, .NET CLI tooling, integrations, reverse engineering and AI-assisted delivery.',
   githubUrl: 'https://github.com/tobydev365',
   linkedinUrl: '',
   email: '',
