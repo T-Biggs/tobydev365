@@ -54,7 +54,6 @@
     min-height: 100vh;
     background-color: var(--paper);
     color: var(--ink);
-    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4, .font-display {

@@ -123,7 +123,7 @@ const latestArticles = allArticles.slice(0, 5);
       </a>
     </div>
 
-    <div class="grid gap-6 md:grid-cols-3">
+    <div class:list={['grid gap-6', featuredBuilds.length <= 2 ? 'md:grid-cols-2' : 'md:grid-cols-3']}>
       {featuredBuilds.map((build, idx) => (
         <a href={withBase(`/builds/${build.id}`)} class="plate-card group flex flex-col justify-between p-5">
           <div>

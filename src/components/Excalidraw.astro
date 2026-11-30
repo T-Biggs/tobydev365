@@ -84,7 +84,7 @@ const uid = `excalidraw-${Math.random().toString(36).slice(2, 9)}`;
 <dialog
   id={uid}
   aria-label={alt}
-  class="m-auto max-h-[92vh] max-w-[94vw] border-2 border-[var(--rule-strong)] bg-[var(--surface)] p-0 shadow-[8px_8px_0_0_var(--shadow-hard)] backdrop:bg-black/60 backdrop:backdrop-blur-[2px]"
+  class="m-auto w-[min(1120px,94vw)] max-h-[92vh] border-2 border-[var(--rule-strong)] bg-[var(--surface)] p-0 shadow-[8px_8px_0_0_var(--shadow-hard)] backdrop:bg-black/60 backdrop:backdrop-blur-[2px]"
 >
   <div class="flex items-center justify-between gap-4 border-b border-[var(--rule)] bg-[var(--paper)] px-4 py-2.5 font-mono text-xs text-[var(--ink-muted)]">
     <span class="truncate text-[var(--ink)]">{fig} — {alt}</span>
@@ -101,7 +101,7 @@ const uid = `excalidraw-${Math.random().toString(36).slice(2, 9)}`;
       src={imgSrc}
       alt={alt}
       class:list={[
-        'mx-auto h-auto max-w-none min-w-[min(900px,84vw)] bg-white p-4 border border-[var(--rule)]',
+        'mx-auto h-auto w-full max-w-full bg-white p-3 sm:p-5 border border-[var(--rule)]',
         adaptDark && 'excalidraw-adapt',
       ]}
     />
