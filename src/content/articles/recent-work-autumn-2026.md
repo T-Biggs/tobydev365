@@ -1,6 +1,6 @@
 ---
 title: "Recent work: autumn 2026"
-description: "What I've been up to lately — an ERP-to-CRM sync, letting AI agents loose on real work items, a portal security review, licensing, dashboards and a couple of tools I built for myself."
+description: "A closer look at what's been on my desk lately: an ERP-to-CRM sync, an AI agent delivery loop, a Power Pages security review, product licensing, monitoring and a few personal tools."
 pubDate: 2026-11-30
 category: Field Note
 tags: [dynamics-365, power-pages, integration, ai-agents, tooling]
@@ -10,39 +10,142 @@ relatedBuild: atlas
 draft: false
 ---
 
-It's been a busy couple of months, so here's a quick look at what's been on my desk. A few of these deserve proper write-ups of their own, and they'll get them — this is the overview.
+It's been a full couple of months, so here's a round-up of what I've been working on — with a bit more of the detail than I'd normally put in an overview. A few of these will still get proper write-ups of their own later.
 
-## Getting an ERP talking to Dynamics 365
+## Syncing an ERP into Dynamics 365
 
-The biggest piece of work this autumn was a sync from an ERP system into Dynamics 365, via a staging database in the middle.
+The largest project this autumn has been syncing an **on-premises ERP** into **Dynamics 365 in the cloud**, using a **third-party integration platform** to do the heavy lifting in between.
 
-I wanted it close to real time without touching the ERP itself, so the approach is simple: every few minutes, look at each record's last-modified timestamp and pull across only what changed, with a full extract now and again as a safety net. Triggers and change tracking were tempting, but both mean writing to the ERP, and my rule was that nothing ever does. It's a small rule that made a lot of decisions easy.
+### The shape of it
 
-The integration tasks themselves I generate from code, by patching real exports, rather than building them in the vendor's drag-and-drop designer. Once you've got fifty near-identical tasks to maintain, you really don't want to be clicking.
+Nothing about this is a native Microsoft integration. The ERP runs on a SQL Server inside the customer's own network, Dynamics 365 runs online, and the bridge between them is a commercial integration platform installed on a server on-site. That platform is the only piece that talks to both sides.
 
-## Letting AI agents loose on real work items
+Data moves in two hops:
 
-This one's been the most fun. I set up a loop where an agent takes a plain-language work item, turns it into a proper user story with acceptance criteria, builds it in a dev environment, reviews its own work and opens a draft PR.
+1. **ERP → staging.** Stored procedures read the ERP through read-only, no-lock views and write into a staging database on the same on-premises SQL Server. The ERP covers several trading companies, and each one is extracted the same way.
+2. **Staging → Dynamics 365.** An integration task loops over the rows waiting to go, pushes each one to Dynamics 365 through the platform's CRM connector, and marks it as processed or failed back in staging.
 
-The early runs worked, but they were expensive. What made the difference was logging every single run and actually looking at where the tokens went. Once I could see it, the fixes were fairly obvious, and the cost per work item dropped from about **$3.65 to $0.38**. Lesson learned: measure first, optimise second.
+I went through staging rather than straight from the ERP to the cloud for a few reasons:
 
-## A security review of a Power Pages site
+- **It stores the Dynamics 365 record IDs.** Once a row has been created, every later update goes straight to the right record without a search.
+- **It's restartable per row.** If the connection drops halfway through, the next run carries on from where it stopped rather than starting again.
+- **Errors stay on-site.** Failures are logged in staging with the reason, and a set of monitoring views shows what's pending, stuck or failed — all queryable with plain SQL, without needing to open the integration platform at all.
+- **It matched how the customer already worked.** Their existing integrations used the same pattern, so it was familiar to the people who'd be supporting it.
 
-I spent some time going through a Power Pages portal with a fine-tooth comb — strictly read-only. Web roles, every single table permission, Web API settings, security headers, and the secrets people leave lying around in site settings (there are always some).
+### The constraint
 
-I tried to make the output useful rather than scary: a ranked list of what to fix first, not a wall of findings nobody gets through.
+The ERP is the system of record, and the one rule I set at the start was that **nothing ever writes to it**. That ruled out database triggers and change tracking straight away — both would have given near-instant updates, but both mean changing the ERP's database, which brings upgrade and support risk I didn't want to own.
 
-## A customer portal and licensing
+### How the sync works
 
-On the building side, I've been working on a Power Pages portal where customers can raise support requests and manage their licences, plus a licence-check core for Dataverse products. It works out access from a licence key or a Marketplace seat, and if a licence lapses it drops to read-only instead of falling over. Nobody likes being locked out of their own data.
+The first version ran the whole chain once an hour. The extract itself only took seconds; the hour was purely the schedule. So I replaced it with a cheap "anything changed?" check at the start of every run:
 
-## Health checks and dashboards
+- Every five minutes, a single query looks at the newest last-modified timestamp across six tables: customer accounts, orders and order lines, invoices and invoice lines, and the customer ledger (so payments count as a change too).
+- If nothing has moved, the task ends in about a second.
+- If something has, the extract runs from a stored **watermark minus a ten-minute overlap**, and the CRM side pushes only those rows.
+- An application lock means a second run that starts while one is still going simply reports "busy" and stops.
+- A **full extract** still runs nightly as a safety net.
 
-I built a read-only health-check site that keeps an eye on environments and shouts when something drifts. Alongside it, there's a Grafana dashboard running on a Mac mini under my desk that collects a log line from every run of my tools and agents. It's oddly satisfying watching the graphs fill up.
+That safety net turned out to matter more than I expected. Overdue balances change when a due date passes, even though nobody has edited the record — so no timestamp moves. On one night, six accounts changed with no edits at all. Only the full extract catches that.
 
-## Tools I built for myself
+### Building the tasks in code
 
-- A **Chrome side-panel extension** for day-to-day D365 work — form tools, record and metadata lookups, and a FetchXML / Web API runner — because I wanted everything I reach for in one place.
-- A **desktop front end** for my command-line tooling that builds its forms straight from the CLI's own list of commands. It works, but I've parked it — more on that in the Atlas build write-up.
+The integration platform has a drag-and-drop designer, and I didn't want to build fifty near-identical tasks by hand in it. Instead I generate them from code:
 
-That's the round-up. If any of these sound useful, keep an eye on the feed — the deep dives are coming.
+- Export a real, working task and use it as a template.
+- Change only the parts I actually author — names, SQL, scripts, field mappings, file paths — and write everything else back untouched. That avoids having to decode every built-in step's binary settings.
+- Before making any edit, prove the generator can rebuild the original **byte for byte**. If it can't, I don't trust its edits either.
+
+The step scripts live as plain files in Git, so a mapping change is a reviewable diff rather than a hunt through dialog boxes.
+
+## Running AI agents on real work items
+
+I've also been testing a loop where an agent takes a plain-language work item, refines it into a user story with acceptance criteria, builds the change in a dev environment, reviews it and opens a draft PR. It runs against throwaway test backlogs — asset maintenance, equipment loans, visitor management — with mistakes deliberately planted for the reviewer to find.
+
+### Where the money went
+
+The early runs worked, but at **$3.65 per work item** they were too expensive to use routinely. Logging every run and breaking it down step by step made the reasons fairly clear:
+
+- Every single call started with about 58k tokens of context — user-level plugins and skills, plus a 23 KB instructions file — before the agent had done anything.
+- Two of the steps had no model set, so they quietly ran on the largest, most expensive one.
+- Around 40 of the 56 calls in a typical build were mechanical: looking up help text, retrying formulas, exporting form XML, editing it and putting it back.
+
+### What brought it down
+
+| Step | Start | Round 1 | Round 2 |
+|---|---|---|---|
+| Refine | $0.15 | $0.16 | $0.008 |
+| Build to approval | $0.66 | $0.16 | $0.08 |
+| Build after approval | $2.29 | $0.50 | $0.28 |
+| Review | $0.55 | $0.15 | $0.015 |
+| **Total** | **$3.65** | **$0.97** | **$0.38** |
+
+The changes that made the biggest difference:
+
+- **Stripping headless runs back to what they need.** Excluding personal plugins and unused tools cut about 40% from every step; trimming tool definitions alone took a call from 36k to 15k tokens.
+- **Right-sizing models.** Refine and review moved to the smallest model — around ten times cheaper, and it still found 28 of the 30 planted bugs. A mid-size model became the default for building.
+- **Moving deterministic work into the CLI.** Anything that doesn't need judgement — checking a change file, applying it, finishing up — became a single command instead of a dozen agent calls.
+- **One approval gate per item** instead of stopping and resuming several times.
+
+On the later test backlogs, items averaged around **four minutes and five cents each**, with roughly 17 items an hour when several run side by side.
+
+### What I learned
+
+The most useful lesson was that **most wasted agent calls come from tool output that leaves a gap** — a step that silently skips something, a hint without a file path, a dry-run warning that's actually expected. Fixing the tool's output helped far more than rewording the prompt.
+
+The second was that **losing an item costs more than any slow step**. Several runs stopped because a sync picked up a tiny unrelated difference and the agent paused to ask about it. Now each run commits only its own item's files and sets everything else aside.
+
+Every run also happens in an OS-level sandbox, with network access limited to the environments I've pinned for it.
+
+## Power Pages security review
+
+I carried out a read-only security review of a Power Pages site, working through web roles, every table permission, Web API settings, response headers, authentication settings and site settings.
+
+The deliverable was a short, ranked fix list rather than a huge audit dump, so the highest-risk issues could be closed first. Without going into that site's specifics, these are the things I'd now check on any portal:
+
+- **Secrets in site settings.** Client secrets and webhook keys stored as plain-text site settings are readable by anyone with read access to that table — even when a "use Key Vault" setting is switched on.
+- **Global-scope read permissions** on tables that hold personal data. If a contact-scoped permission already covers "my own records", a global one on top can expose everyone else's through lists or Liquid.
+- **CORS and framing headers.** A wildcard origin combined with credentials, or `frame-ancestors *` in the CSP, quietly overrides the protection you think you've got from `X-Frame-Options`.
+- **Token validation.** OpenID Connect settings with issuer or audience validation turned off.
+- **Rules that only exist in JavaScript.** Anything enforced only on the client can be skipped; pricing and eligibility rules belong on the server.
+- **Query strings in FetchXML.** Values from the URL concatenated into a query without escaping.
+- **Leftovers.** Duplicate pages without page rules, dead templates and duplicated settings all widen the surface for no benefit.
+
+## Customer portal and product licensing
+
+On the build side, I've been working on a Power Pages portal for support requests and licence management, alongside a licensing core that Dataverse products install first.
+
+The licence check runs in a fixed order:
+
+1. **A signed licence key** for this tenant that covers the product. Keys are signed tokens carrying the licence number, tenant ID, products, seat counts and expiry; only the public half of the signing key ships inside the plug-in. Expired keys get a **14-day grace period**.
+2. **A Marketplace seat** — the user holds one of the product's plans.
+3. Otherwise, **read-only**. Saves are blocked with a clear message, but viewing, exporting and deleting still work, and no data is ever removed.
+
+An admin page shows licence status and flags keys that end within 30 days. Behind it are 16 unit tests for the rules and 14 live checks covering valid, tampered, wrong-tenant, expired, grace-period and uncovered-product cases.
+
+## Health checks and run logging
+
+I put together a read-only health-check site that watches environments nightly and flags drift. Alongside it, every tool and agent run now sends a single JSON line to a small ingest API on a Mac mini. The lines go into Postgres and feed five Grafana dashboards: runs, applies, environments, and drill-downs for a single run or a single work item.
+
+It's all self-hosted. The ports are bound to localhost and published over my private network only, and the database is backed up nightly with two weeks kept. Having a clear history of what ran, what changed and what broke has already paid for itself more than once.
+
+## Smaller tools
+
+### A Chrome side-panel extension
+
+I wanted one extension for day-to-day D365 work instead of half a dozen. It's Manifest V3 and plain JavaScript with no build step, and has four tabs:
+
+- **Form** — logical names, unlock fields, show hidden ones, highlight changes, copy IDs.
+- **Record** — values, columns and choices for the open record.
+- **Query** — FetchXML and Web API GET requests, with paging and CSV export.
+- **Environment** — org, version, user, roles, teams and solutions.
+
+It runs its code inside the page itself, so it can see the form's client API and reuse the signed-in user's session — there's no authentication code in the extension at all. Queries are GET-only on purpose, and the few write actions are guarded: on anything that looks like production, you type part of the host name before it'll save.
+
+### A desktop UI for my CLI
+
+This one builds its forms dynamically from the CLI's own list of commands and runs the installed CLI as a child process, so all of its existing safety checks still apply. Dry run is ticked by default. It works on macOS and Windows, though I've put it on hold — more on why in the Atlas build note.
+
+---
+
+That's most of it for autumn. I'll write up the more interesting pieces properly over the next few weeks — the agent costs and the ERP sync are top of the list.
