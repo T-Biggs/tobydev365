@@ -7,8 +7,8 @@ year: "2026"
 stack: [".NET", "C#", "Dataverse SDK", "Power Platform CLI", "CLI"]
 highlight: "Unchanged web resource deploy: 0.7\u00A0s vs 11.3\u00A0s · ribbon no-op: 30\u00A0s vs 137\u00A0s"
 featured: true
-order: 2
-code: BLD-02
+order: 1
+code: BLD-01
 ---
 
 ## Problem
