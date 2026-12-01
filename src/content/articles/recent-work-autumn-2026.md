@@ -148,4 +148,4 @@ This one builds its forms dynamically from the CLI's own list of commands and ru
 
 ---
 
-That's most of it for autumn. I'll write up the more interesting pieces properly over the next few weeks — the agent costs are next; the Sage sync already has its own deep dive, "Syncing on-premises Sage 200 into Dynamics 365 without ever writing to Sage".
+That's most of it for autumn. I'll write up the more interesting pieces properly over the next few weeks. The Sage sync and the agent costs already have their own deep dives: "Syncing on-premises Sage 200 into Dynamics 365 without ever writing to Sage" and "Cutting AI agent runs from $3.65 to $0.38 per work item".
