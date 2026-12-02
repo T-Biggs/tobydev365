@@ -5,16 +5,25 @@ pubDate: 2026-11-26
 category: Deep Dive
 tags: [ai-agents, dynamics-365, tooling, cost, automation]
 featured: true
-code: ART-06
+code: ART-08
 relatedBuild: atlas
 draft: false
 ---
+
+import Excalidraw from '@/components/Excalidraw.astro';
 
 For a few weeks I've been testing an agent loop that takes a plain-language work item and carries it through to a draft PR on a Dynamics 365 dev environment. The first runs worked, which was the exciting part. They also cost **$3.65 per work item**, which was not.
 
 That isn't much for one item. But the whole point was to run a loop like this on every small change, and at that price it was never going to be used routinely. This is how I got it down to **$0.38**, and later to a few cents for simple items, and what I learned about where agent cost actually comes from.
 
 ## The loop
+
+<Excalidraw
+  src="/diagrams/agent-cost-loop.svg"
+  fig="DIAG-01"
+  alt="Four-step sandboxed agent delivery loop and cost reduction from $3.65 down to roughly $0.05 per work item"
+  caption="Each work item runs through four headless steps inside an OS-level sandbox. Moving deterministic work into the CLI, stripping context baggage and right-sizing models cut cost by more than 90%."
+/>
 
 Each work item goes through four steps, each one a separate headless agent run:
 

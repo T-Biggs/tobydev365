@@ -5,7 +5,7 @@ pubDate: 2026-12-01
 category: Field Note
 tags: [dynamics-365, power-pages, integration, ai-agents, tooling]
 featured: false
-code: ART-07
+code: ART-09
 relatedBuild: atlas
 draft: false
 ---

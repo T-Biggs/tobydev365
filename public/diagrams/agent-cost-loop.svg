@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" width="980" height="420" role="img" aria-labelledby="agent-title">
+  <title id="agent-title">Four-step sandboxed agent delivery loop and cost reduction breakdown</title>
+  <defs>
+    <marker id="ag-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="ag-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <rect width="980" height="420" fill="#ffffff"/>
+
+  <!-- OS Sandbox boundary -->
+  <rect x="24" y="20" width="932" height="196" rx="6" fill="#f8fafc" stroke="#ea580c" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="40" y="44" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#c2410c" letter-spacing="0.8">OS-LEVEL SANDBOX · NETWORK PINNED TO DEV HOST + SIGN-IN + PACKAGE FEEDS</text>
+
+  <!-- Step 1 -->
+  <rect x="40" y="64" width="194" height="132" rx="4" fill="#ffffff" stroke="#0f172a" stroke-width="1.8"/>
+  <rect x="40" y="64" width="194" height="26" rx="3" fill="#ecfdf5" stroke="#0f172a" stroke-width="1.4"/>
+  <text x="52" y="81" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#047857">01 // REFINE (SMALL)</text>
+  <text x="52" y="110" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" fill="#0f172a">Story + Change YAML</text>
+  <text x="52" y="131" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">Acceptance criteria &amp;</text>
+  <text x="52" y="148" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">structured change file</text>
+  <text x="52" y="180" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="600" fill="#059669">$0.15 → $0.008</text>
+
+  <line x1="234" y1="130" x2="264" y2="130" stroke="#1d4ed8" stroke-width="2" marker-end="url(#ag-blue)"/>
+
+  <!-- Step 2 -->
+  <rect x="270" y="64" width="198" height="132" rx="4" fill="#ffffff" stroke="#0f172a" stroke-width="1.8"/>
+  <rect x="270" y="64" width="198" height="26" rx="3" fill="#eff6ff" stroke="#0f172a" stroke-width="1.4"/>
+  <text x="282" y="81" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#1d4ed8">02 // PLAN + DRY RUN</text>
+  <text x="282" y="110" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" fill="#0f172a">Build to Approval</text>
+  <text x="282" y="131" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">Branch, change check,</text>
+  <text x="282" y="148" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">1 human approval gate</text>
+  <text x="282" y="180" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="600" fill="#1d4ed8">$0.66 → $0.08</text>
+
+  <line x1="468" y1="130" x2="498" y2="130" stroke="#1d4ed8" stroke-width="2" marker-end="url(#ag-blue)"/>
+
+  <!-- Step 3 -->
+  <rect x="504" y="64" width="204" height="132" rx="4" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <rect x="504" y="64" width="204" height="26" rx="3" fill="#1d4ed8"/>
+  <text x="516" y="81" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#ffffff">03 // APPLY (MID)</text>
+  <text x="516" y="110" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" fill="#0f172a">CLI Apply &amp; Sync</text>
+  <text x="516" y="131" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">change apply --finish,</text>
+  <text x="516" y="148" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">commit own files only</text>
+  <text x="516" y="180" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="600" fill="#1d4ed8">$2.29 → $0.28</text>
+
+  <line x1="708" y1="130" x2="738" y2="130" stroke="#1d4ed8" stroke-width="2" marker-end="url(#ag-blue)"/>
+
+  <!-- Step 4 -->
+  <rect x="744" y="64" width="196" height="132" rx="4" fill="#ffffff" stroke="#0f172a" stroke-width="1.8"/>
+  <rect x="744" y="64" width="196" height="26" rx="3" fill="#ecfdf5" stroke="#0f172a" stroke-width="1.4"/>
+  <text x="756" y="81" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#047857">04 // REVIEW (DIFF)</text>
+  <text x="756" y="110" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" fill="#0f172a">Diff + Draft PR</text>
+  <text x="756" y="131" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">28/30 planted bugs,</text>
+  <text x="756" y="148" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">code reviewer if C#/PCF</text>
+  <text x="756" y="180" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="600" fill="#059669">$0.55 → $0.015</text>
+
+  <!-- Bottom Cost Progression Box -->
+  <rect x="24" y="242" width="932" height="156" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="42" y="268" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#0f172a" letter-spacing="0.8">COST PER WORK ITEM · MEASURED IN POSTGRES / GRAFANA</text>
+
+  <!-- 4 Cost Cards -->
+  <rect x="42" y="284" width="196" height="96" rx="4" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.5"/>
+  <text x="56" y="307" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#991b1b">BASELINE</text>
+  <text x="56" y="340" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="28" font-weight="700" fill="#991b1b">$3.65</text>
+  <text x="56" y="365" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#7f1d1d">58k baggage · largest model</text>
+
+  <line x1="238" y1="332" x2="268" y2="332" stroke="#059669" stroke-width="2" marker-end="url(#ag-green)"/>
+
+  <rect x="274" y="284" width="196" height="96" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="288" y="307" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#475569">ROUND 1</text>
+  <text x="288" y="340" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="28" font-weight="700" fill="#0f172a">$0.97</text>
+  <text x="288" y="365" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">Strip plugins · 1 stop gate</text>
+
+  <line x1="470" y1="332" x2="500" y2="332" stroke="#059669" stroke-width="2" marker-end="url(#ag-green)"/>
+
+  <rect x="506" y="284" width="196" height="96" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="520" y="307" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#1d4ed8">ROUND 2</text>
+  <text x="520" y="340" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="28" font-weight="700" fill="#1d4ed8">$0.38</text>
+  <text x="520" y="365" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#1e3a8a">CLI apply · small reviewer</text>
+
+  <line x1="702" y1="332" x2="732" y2="332" stroke="#059669" stroke-width="2" marker-end="url(#ag-green)"/>
+
+  <rect x="738" y="284" width="200" height="96" rx="4" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+  <text x="752" y="307" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#047857">LATER BACKLOGS</text>
+  <text x="752" y="340" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="28" font-weight="700" fill="#047857">~$0.05</text>
+  <text x="752" y="365" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#065f46">15k ctx · ~4m · 17 items/hr</text>
+</svg>

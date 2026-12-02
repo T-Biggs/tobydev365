@@ -62,6 +62,18 @@ const year = new Date().getFullYear();
               </a>
             </li>
           )}
+          {SITE.linkedinUrl && (
+            <li>
+              <a
+                href={SITE.linkedinUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-[var(--ink-muted)] hover:text-[var(--cobalt)] transition-colors"
+              >
+                LinkedIn ↗
+              </a>
+            </li>
+          )}
         </ul>
       </div>
     </div>

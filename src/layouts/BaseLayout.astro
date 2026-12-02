@@ -13,7 +13,7 @@ interface Props {
   ogImage?: string;
   pubDate?: Date;
   updatedDate?: Date;
-  jsonLd?: Record<string, unknown>;
+  jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
 const {
@@ -30,6 +30,8 @@ const siteOrigin = Astro.site ?? new URL('https://tobydev365.github.io');
 const pageTitle = title ? `${title} — ${SITE.name}` : `${SITE.name} — Field Notes & Builds`;
 const canonicalUrl = new URL(Astro.url.pathname, siteOrigin);
 const ogImageUrl = new URL(withBase(ogImage), siteOrigin);
+const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+const isProd = import.meta.env.PROD;
 ---
 
 <!doctype html>
@@ -37,14 +39,20 @@ const ogImageUrl = new URL(withBase(ogImage), siteOrigin);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
+    {SITE.seo.googleSiteVerification && (
+      <meta name="google-site-verification" content={SITE.seo.googleSiteVerification} />
+    )}
     <link rel="canonical" href={canonicalUrl.href} />
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <link rel="alternate" type="application/rss+xml" title={`${SITE.name} RSS Feed`} href={withBase('/rss.xml')} />
 
     <!-- Open Graph -->
     <meta property="og:type" content={ogType} />
+    <meta property="og:locale" content="en_GB" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl.href} />
@@ -59,7 +67,24 @@ const ogImageUrl = new URL(withBase(ogImage), siteOrigin);
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImageUrl.href} />
 
-    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    {jsonLdBlocks.map((block) => (
+      <script type="application/ld+json" set:html={JSON.stringify(block)} />
+    ))}
+
+    {isProd && SITE.analytics.goatcounterSite && (
+      <script
+        data-goatcounter={`https://${SITE.analytics.goatcounterSite}.goatcounter.com/count`}
+        async
+        src="https://gc.zgo.at/count.js"
+      ></script>
+    )}
+    {isProd && SITE.analytics.cloudflareBeaconToken && (
+      <script
+        defer
+        src="https://static.cloudflareinsights.com/beacon.min.js"
+        data-cf-beacon={JSON.stringify({ token: SITE.analytics.cloudflareBeaconToken })}
+      ></script>
+    )}
 
     <!-- Fonts: Space Grotesk (display), IBM Plex Sans (prose), JetBrains Mono (technical spec/code) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

@@ -9,13 +9,20 @@ export const SITE = {
   githubUrl: 'https://github.com/T-Biggs',
   linkedinUrl: '',
   email: '',
-  // Set up at https://giscus.app once the GitHub repo has Discussions enabled.
-  // Comments appear automatically once repo, repoId, category, and categoryId are filled in.
+  // Optional SEO & cookieless analytics hooks (prod builds only; leave blank to disable).
+  seo: {
+    googleSiteVerification: '', // Google Search Console HTML tag token
+  },
+  analytics: {
+    goatcounterSite: '', // e.g. 'tobydev365' -> https://tobydev365.goatcounter.com/count.js
+    cloudflareBeaconToken: '', // Cloudflare Web Analytics beacon token
+  },
+  // Powered by GitHub Discussions on T-Biggs/tobydev365 (install https://github.com/apps/giscus once).
   giscus: {
-    repo: '', // e.g. 'T-Biggs/tobydev365'
-    repoId: '',
+    repo: 'T-Biggs/tobydev365',
+    repoId: 'R_kgDOWB7O7A',
     category: 'Announcements',
-    categoryId: '',
+    categoryId: 'DIC_kwDOWB7O7M4DMeho',
     mapping: 'pathname' as const,
     strict: '0' as const,
     reactionsEnabled: '1' as const,

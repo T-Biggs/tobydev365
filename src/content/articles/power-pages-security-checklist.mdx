@@ -5,9 +5,11 @@ pubDate: 2026-11-18
 category: Deep Dive
 tags: [power-pages, security, dataverse, web-api]
 featured: true
-code: ART-05
+code: ART-07
 draft: false
 ---
+
+import Excalidraw from '@/components/Excalidraw.astro';
 
 Most Power Pages security issues aren't exotic platform bugs. They're configuration mistakes layered up over months of quick fixes, copied templates and settings nobody dared delete once the portal went live.
 
@@ -28,6 +30,13 @@ grep -rniE "request\.params|\|\s*liquid" ./portal-snapshot/web-templates/ ./port
 ```
 
 These are the seven things I check first.
+
+<Excalidraw
+  src="/diagrams/power-pages-security-layers.svg"
+  fig="DIAG-01"
+  alt="Power Pages request security layers from browser headers and OIDC web roles through additive table permissions and Web API settings to Dataverse"
+  caption="Each layer only protects what the layers beside it don't bypass — a single legacy Global permission or wildcard CSP quietly undermines tighter rules elsewhere."
+/>
 
 ## 1. Plain-text secrets sitting in site settings
 

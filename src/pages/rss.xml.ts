@@ -13,11 +13,15 @@ export async function GET(context: APIContext) {
     import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`,
     context.site ?? 'https://tobydev365.github.io',
   );
+  const feedUrl = new URL('rss.xml', siteBase).href;
 
   return rss({
     title: `${SITE.name} — Field Notes & Builds`,
     description: SITE.description,
     site: siteBase,
+    xmlns: {
+      atom: 'http://www.w3.org/2005/Atom',
+    },
     items: articles.map((article) => ({
       title: article.data.title,
       pubDate: article.data.pubDate,
@@ -25,7 +29,6 @@ export async function GET(context: APIContext) {
       categories: [article.data.category, ...article.data.tags],
       link: withBase(`/articles/${article.id}/`),
     })),
-    customData:
-      '<language>en-gb</language><copyright>All thoughts, views and opinions are my own and do not represent any employer, client or vendor.</copyright>',
+    customData: `<language>en-gb</language><copyright>All thoughts, views and opinions are my own and do not represent any employer, client or vendor.</copyright><atom:link href="${feedUrl}" rel="self" type="application/rss+xml" />`,
   });
 }

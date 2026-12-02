@@ -3,6 +3,7 @@ import { getCollection, render } from 'astro:content';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import StatusBadge from '@/components/StatusBadge.astro';
 import TableOfContents from '@/components/TableOfContents.astro';
+import { SITE } from '@/site.config';
 import { sortArticles } from '@/utils/content';
 import { formatDate } from '@/utils/readingTime';
 import { withBase } from '@/utils/url';
@@ -25,12 +26,42 @@ const relatedArticles = sortArticles(
     (import.meta.env.PROD ? !data.draft : true) && data.relatedBuild === build.id,
   ),
 );
+
+const siteOrigin = Astro.site ?? new URL('https://tobydev365.github.io');
+const ogImage = `/og/builds/${build.id}.png`;
+const buildUrl = new URL(Astro.url.pathname, siteOrigin).href;
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: build.data.title,
+    description: build.data.summary,
+    applicationCategory: 'DeveloperApplication',
+    url: buildUrl,
+    image: new URL(withBase(ogImage), siteOrigin).href,
+    author: {
+      '@type': 'Person',
+      name: SITE.author,
+      url: SITE.githubUrl,
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: new URL(withBase('/'), siteOrigin).href },
+      { '@type': 'ListItem', position: 2, name: 'Builds', item: new URL(withBase('/builds'), siteOrigin).href },
+      { '@type': 'ListItem', position: 3, name: build.data.title, item: buildUrl },
+    ],
+  },
+];
 ---
 
 <BaseLayout
   title={build.data.title}
   description={build.data.summary}
-  ogImage={`/og/builds/${build.id}.png`}
+  ogImage={ogImage}
+  jsonLd={jsonLd}
 >
   <div data-pagefind-body>
     <header class="border-b border-[var(--rule)] bg-drafting-grid">

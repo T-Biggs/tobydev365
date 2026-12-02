@@ -50,26 +50,40 @@ const relatedBuild = article.data.relatedBuild
 
 const siteOrigin = Astro.site ?? new URL('https://tobydev365.github.io');
 const ogImage = `/og/articles/${article.id}.png`;
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'BlogPosting',
-  headline: article.data.title,
-  description: article.data.description,
-  datePublished: article.data.pubDate.toISOString(),
-  ...(article.data.updatedDate ? { dateModified: article.data.updatedDate.toISOString() } : {}),
-  image: new URL(withBase(ogImage), siteOrigin).href,
-  url: new URL(Astro.url.pathname, siteOrigin).href,
-  author: {
-    '@type': 'Person',
-    name: SITE.author,
-    url: SITE.githubUrl,
+const articleUrl = new URL(Astro.url.pathname, siteOrigin).href;
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: article.data.title,
+    description: article.data.description,
+    datePublished: article.data.pubDate.toISOString(),
+    ...(article.data.updatedDate ? { dateModified: article.data.updatedDate.toISOString() } : {}),
+    image: new URL(withBase(ogImage), siteOrigin).href,
+    url: articleUrl,
+    mainEntityOfPage: articleUrl,
+    inLanguage: 'en-GB',
+    author: {
+      '@type': 'Person',
+      name: SITE.author,
+      url: SITE.githubUrl,
+    },
+    publisher: {
+      '@type': 'Person',
+      name: SITE.name,
+    },
+    keywords: article.data.tags.join(', '),
   },
-  publisher: {
-    '@type': 'Person',
-    name: SITE.name,
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: new URL(withBase('/'), siteOrigin).href },
+      { '@type': 'ListItem', position: 2, name: 'Articles', item: new URL(withBase('/articles'), siteOrigin).href },
+      { '@type': 'ListItem', position: 3, name: article.data.title, item: articleUrl },
+    ],
   },
-  keywords: article.data.tags.join(', '),
-};
+];
 ---
 
 <BaseLayout
@@ -156,12 +170,21 @@ const jsonLd = {
                 </a>
               ))}
             </div>
-            <a
-              href={withBase('/rss.xml')}
-              class="font-mono text-xs text-[var(--vermilion)] hover:underline"
-            >
-              RSS Feed ●
-            </a>
+            <div class="flex items-center gap-4">
+              <button
+                type="button"
+                id="copy-article-link"
+                class="border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1 font-mono text-xs text-[var(--ink-muted)] hover:border-[var(--cobalt)] hover:text-[var(--cobalt)] transition-colors cursor-pointer"
+              >
+                Copy link
+              </button>
+              <a
+                href={withBase('/rss.xml')}
+                class="font-mono text-xs text-[var(--vermilion)] hover:underline"
+              >
+                RSS Feed ●
+              </a>
+            </div>
           </div>
 
           <!-- Prev / Next Navigation -->
@@ -275,6 +298,19 @@ const jsonLd = {
         { passive: true },
       );
       update();
+
+      const copyBtn = document.getElementById('copy-article-link');
+      if (copyBtn && navigator.clipboard) {
+        copyBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(window.location.href);
+            copyBtn.textContent = 'Copied!';
+            setTimeout(() => {
+              copyBtn.textContent = 'Copy link';
+            }, 1800);
+          } catch {}
+        });
+      }
     })();
   </script>
 </BaseLayout>
