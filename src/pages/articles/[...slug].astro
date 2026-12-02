@@ -81,6 +81,14 @@ const jsonLd = {
   updatedDate={article.data.updatedDate}
   jsonLd={jsonLd}
 >
+  <!-- Reading progress bar -->
+  <div
+    aria-hidden="true"
+    class="fixed top-0 left-0 right-0 z-50 h-0.5 bg-transparent pointer-events-none"
+  >
+    <div id="reading-progress" class="h-full w-0 bg-[var(--cobalt)] transition-[width] duration-75"></div>
+  </div>
+
   <div data-pagefind-body>
     <!-- Article Header Sheet -->
     <header class="border-b border-[var(--rule)] bg-drafting-grid">
@@ -244,4 +252,29 @@ const jsonLd = {
       </div>
     </div>
   </div>
+
+  <script is:inline>
+    (() => {
+      const bar = document.getElementById('reading-progress');
+      if (!bar) return;
+      let ticking = false;
+      const update = () => {
+        const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = scrollable > 0 ? Math.min(100, Math.max(0, (window.scrollY / scrollable) * 100)) : 0;
+        bar.style.width = `${pct}%`;
+        ticking = false;
+      };
+      window.addEventListener(
+        'scroll',
+        () => {
+          if (!ticking) {
+            ticking = true;
+            requestAnimationFrame(update);
+          }
+        },
+        { passive: true },
+      );
+      update();
+    })();
+  </script>
 </BaseLayout>

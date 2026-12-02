@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 410" width="980" height="410" role="img" aria-labelledby="atlas-title">
+  <title id="atlas-title">Atlas platform-neutral core pipeline and Dataverse provider</title>
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <rect width="980" height="410" fill="#ffffff"/>
+
+  <!-- Top Row: Consumers / Entry Points -->
+  <text x="32" y="32" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#64748b" letter-spacing="0.8">INTERFACES</text>
+
+  <rect x="32" y="44" width="205" height="58" rx="4" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="46" y="68" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">CLI (.NET 10)</text>
+  <text x="46" y="88" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">--json · exit codes · CI/CD</text>
+
+  <rect x="261" y="44" width="215" height="58" rx="4" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="275" y="68" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">Health-Check Site</text>
+  <text x="275" y="88" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">Blazor · nightly drift · Teams</text>
+
+  <rect x="500" y="44" width="210" height="58" rx="4" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="514" y="68" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">MCP Endpoint</text>
+  <text x="514" y="88" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">Read-only tools for AI</text>
+
+  <rect x="734" y="44" width="214" height="58" rx="4" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="748" y="68" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#9a3412">Agent Kit</text>
+  <text x="748" y="88" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#7c2d12">OS sandbox + pinned hosts</text>
+
+  <!-- Vertical connectors down into Core -->
+  <line x1="134" y1="102" x2="134" y2="134" stroke="#475569" stroke-width="1.5" marker-end="url(#arr-slate)"/>
+  <line x1="368" y1="102" x2="368" y2="134" stroke="#475569" stroke-width="1.5" marker-end="url(#arr-slate)"/>
+  <line x1="605" y1="102" x2="605" y2="134" stroke="#475569" stroke-width="1.5" marker-end="url(#arr-slate)"/>
+  <line x1="841" y1="102" x2="841" y2="134" stroke="#475569" stroke-width="1.5" marker-end="url(#arr-slate)"/>
+
+  <!-- Middle Box: Platform-Neutral Core -->
+  <rect x="32" y="140" width="916" height="142" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="48" y="164" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="700" fill="#1d4ed8" letter-spacing="0.8">PLATFORM-NEUTRAL CORE (ARCHITECTURE TESTS BLOCK ANY PLATFORM SDK LEAK)</text>
+
+  <!-- 7 Pipeline Steps -->
+  <g font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="12.5" font-weight="700" text-anchor="middle">
+    <rect x="48" y="180" width="104" height="40" rx="4" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="100" y="205" fill="#0f172a">check</text>
+    <line x1="152" y1="200" x2="172" y2="200" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="178" y="180" width="104" height="40" rx="4" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="230" y="205" fill="#0f172a">build</text>
+    <line x1="282" y1="200" x2="302" y2="200" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="308" y="180" width="104" height="40" rx="4" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="360" y="205" fill="#1d4ed8">plan</text>
+    <line x1="412" y1="200" x2="432" y2="200" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="438" y="180" width="104" height="40" rx="4" fill="#1d4ed8" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="490" y="205" fill="#ffffff">apply</text>
+    <line x1="542" y1="200" x2="562" y2="200" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="568" y="180" width="104" height="40" rx="4" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="620" y="205" fill="#0f172a">test</text>
+    <line x1="672" y1="200" x2="692" y2="200" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="698" y="180" width="104" height="40" rx="4" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="750" y="205" fill="#0f172a">record</text>
+    <line x1="802" y1="200" x2="822" y2="200" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="828" y="180" width="104" height="40" rx="4" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="880" y="205" fill="#0f172a">release</text>
+  </g>
+
+  <!-- Guard rail pills inside core -->
+  <g font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5">
+    <rect x="48" y="236" width="215" height="30" rx="3" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="60" y="255" fill="#1e3a8a">SHA-256 plan hash verified</text>
+
+    <rect x="275" y="236" width="215" height="30" rx="3" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="287" y="255" fill="#1e3a8a">OS file lock per environment</text>
+
+    <rect x="502" y="236" width="212" height="30" rx="3" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="514" y="255" fill="#1e3a8a">Strict config validation</text>
+
+    <rect x="726" y="236" width="206" height="30" rx="3" fill="#ecfdf5" stroke="#6ee7b7"/>
+    <text x="738" y="255" fill="#047857">Read-only cred enforcement</text>
+  </g>
+
+  <!-- Connectors down to Providers & Observability -->
+  <line x1="340" y1="282" x2="340" y2="314" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+  <line x1="790" y1="282" x2="790" y2="314" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-slate)"/>
+
+  <!-- Bottom Left: Providers -->
+  <rect x="32" y="320" width="600" height="72" rx="4" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="48" y="343" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#059669">PLUGGABLE PROVIDERS</text>
+  <rect x="48" y="353" width="388" height="28" rx="3" fill="#ffffff" stroke="#059669"/>
+  <text x="60" y="371" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" font-weight="600" fill="#0f172a">Dataverse Provider · unpacked XML · ordered lanes</text>
+  <rect x="448" y="353" width="168" height="28" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+  <text x="462" y="371" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Future providers…</text>
+
+  <!-- Bottom Right: Telemetry -->
+  <rect x="652" y="320" width="296" height="72" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="668" y="343" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#475569">RUN TELEMETRY</text>
+  <text x="668" y="366" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">1 JSON line / run → Postgres → Grafana</text>
+  <text x="668" y="382" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11" fill="#64748b">5 dashboards · runs, applies, drill-downs</text>
+</svg>

@@ -9,6 +9,8 @@ code: ART-02
 draft: false
 ---
 
+import Excalidraw from '@/components/Excalidraw.astro';
+
 This was the biggest piece of work I did this autumn, and the one I learned the most from. A customer runs Sage 200 on-premises and wanted their customers, orders and invoices visible in Dynamics 365 â€” close to real time, with no duplicates, and without putting Sage at any risk.
 
 Here's how it ended up, including the parts I got wrong first.
@@ -44,6 +46,13 @@ Linking customers across companies was the trickiest bit. The obvious approach â
 Orders, order lines, invoices and invoice lines then hang off the right Sage Account.
 
 ## Two hops, via staging
+
+<Excalidraw
+  src="/diagrams/sage-sync-architecture.svg"
+  fig="DIAG-01"
+  alt="Two-hop Sage 200 to Dynamics 365 sync architecture via SQL staging and an on-site integration platform"
+  caption="Sage 200 stays strictly read-only behind generated NOLOCK views. A staging database holds row hashes, Dynamics 365 IDs, watermarks and per-row error logs."
+/>
 
 Data moves in two hops rather than going straight from Sage to the cloud:
 

@@ -27,8 +27,8 @@ const latestArticles = allArticles.slice(0, 5);
         <!-- Left column: Headline & CTA -->
         <div class="lg:col-span-7 space-y-6">
           <div class="inline-flex items-center gap-2 border border-[var(--rule-strong)] bg-[var(--surface)] px-3 py-1 font-mono text-[11px] uppercase tracking-widest text-[var(--ink)] shadow-[3px_3px_0_0_var(--cobalt)]">
-            <span class="h-2 w-2 rounded-full bg-[var(--vermilion)]"></span>
-            Dev Notebook &amp; Workshop
+            <span class="h-2 w-2 rounded-full bg-[var(--teal)]"></span>
+            Dynamics 365 · Dataverse · .NET
           </div>
 
           <h1 class="font-display text-4xl font-bold leading-[1.08] text-[var(--ink)] sm:text-5xl lg:text-[3.4rem]">
@@ -55,38 +55,41 @@ const latestArticles = allArticles.slice(0, 5);
           </div>
         </div>
 
-        <!-- Right column: Engineering Drawing Title Block -->
+        <!-- Right column: Developer Profile Manifest -->
         <aside class="lg:col-span-5">
           <div class="relative border-2 border-[var(--rule-strong)] bg-[var(--surface)] shadow-[6px_6px_0_0_var(--shadow-hard)]">
-            <!-- Corner registration marks -->
-            <span aria-hidden="true" class="pointer-events-none absolute -top-2.5 -left-2.5 font-mono text-xs text-[var(--cobalt)]">+</span>
-            <span aria-hidden="true" class="pointer-events-none absolute -top-2.5 -right-2.5 font-mono text-xs text-[var(--cobalt)]">+</span>
-            <span aria-hidden="true" class="pointer-events-none absolute -bottom-2.5 -left-2.5 font-mono text-xs text-[var(--cobalt)]">+</span>
-            <span aria-hidden="true" class="pointer-events-none absolute -bottom-2.5 -right-2.5 font-mono text-xs text-[var(--cobalt)]">+</span>
-
-            <div class="flex items-center justify-between border-b border-[var(--rule)] bg-[var(--paper)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-              <span>SHEET // 00-INDEX</span>
-              <span class="text-[var(--teal)]">● LIVE</span>
+            <div class="flex items-center justify-between border-b border-[var(--rule)] bg-[var(--paper)] px-4 py-2.5 font-mono text-[11px] text-[var(--ink-muted)]">
+              <span class="inline-flex items-center gap-2">
+                <span class="inline-flex gap-1" aria-hidden="true">
+                  <span class="h-2 w-2 rounded-full bg-[var(--rule)]"></span>
+                  <span class="h-2 w-2 rounded-full bg-[var(--rule)]"></span>
+                  <span class="h-2 w-2 rounded-full bg-[var(--rule)]"></span>
+                </span>
+                <span>profile.json</span>
+              </span>
+              <span class="text-[var(--teal)]">● active</span>
             </div>
 
             <dl class="divide-y divide-[var(--rule)] font-mono text-xs">
               <div class="grid grid-cols-3 px-4 py-3">
-                <dt class="text-[var(--ink-faint)] uppercase">SITE</dt>
-                <dd class="col-span-2 font-semibold text-[var(--ink)]">{SITE.name}</dd>
+                <dt class="text-[var(--cobalt)]">author</dt>
+                <dd class="col-span-2 font-semibold text-[var(--ink)]">{SITE.author} ({SITE.location})</dd>
               </div>
               <div class="grid grid-cols-3 px-4 py-3">
-                <dt class="text-[var(--ink-faint)] uppercase">FOCUS</dt>
+                <dt class="text-[var(--cobalt)]">platform</dt>
                 <dd class="col-span-2 text-[var(--ink)]">
-                  Dynamics 365 · Dataverse · .NET · Integrations · CLI Tooling · AI Agents
+                  Dynamics 365 · Dataverse · Power Platform
                 </dd>
               </div>
               <div class="grid grid-cols-3 px-4 py-3">
-                <dt class="text-[var(--ink-faint)] uppercase">BASED</dt>
-                <dd class="col-span-2 text-[var(--ink)]">{SITE.location}</dd>
+                <dt class="text-[var(--cobalt)]">stack</dt>
+                <dd class="col-span-2 text-[var(--ink)]">
+                  C# / .NET · TypeScript · SQL · CLI · AI Agents
+                </dd>
               </div>
               <div class="grid grid-cols-3 px-4 py-3">
-                <dt class="text-[var(--ink-faint)] uppercase">BUILT WITH</dt>
-                <dd class="col-span-2 text-[var(--ink)]">Astro · Markdown · Excalidraw</dd>
+                <dt class="text-[var(--cobalt)]">site</dt>
+                <dd class="col-span-2 text-[var(--ink)]">Astro · Markdown · Pagefind</dd>
               </div>
             </dl>
             <div class="grid grid-cols-2 divide-x divide-[var(--rule)] border-t border-[var(--rule)] font-mono text-xs">
@@ -113,7 +116,7 @@ const latestArticles = allArticles.slice(0, 5);
   <section class="mx-auto max-w-6xl px-4 pt-16 sm:px-6">
     <div class="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rule)] pb-4">
       <div>
-        <div class="font-mono text-xs uppercase tracking-widest text-[var(--vermilion)]">01 // Workshop</div>
+        <div class="font-mono text-xs uppercase tracking-widest text-[var(--vermilion)]">01 // Builds</div>
         <h2 class="mt-1 font-display text-2xl font-bold text-[var(--ink)] sm:text-3xl">Featured Builds</h2>
       </div>
       <a
@@ -164,7 +167,7 @@ const latestArticles = allArticles.slice(0, 5);
                 ))}
               </div>
               <div class="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--cobalt)] group-hover:translate-x-0.5 transition-transform">
-                Read build spec →
+                View build →
               </div>
             </div>
           </a>
@@ -213,7 +216,7 @@ const latestArticles = allArticles.slice(0, 5);
   <section class="mx-auto max-w-6xl px-4 pt-16 sm:px-6">
     <div class="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rule)] pb-4">
       <div>
-        <div class="font-mono text-xs uppercase tracking-widest text-[var(--cobalt)]">02 // Writing</div>
+        <div class="font-mono text-xs uppercase tracking-widest text-[var(--cobalt)]">02 // Articles</div>
         <h2 class="mt-1 font-display text-2xl font-bold text-[var(--ink)] sm:text-3xl">Latest Articles &amp; Deep Dives</h2>
       </div>
       <a
@@ -274,7 +277,7 @@ const latestArticles = allArticles.slice(0, 5);
   <section class="mx-auto max-w-6xl px-4 pt-16 sm:px-6">
     <div class="plate-frame grid gap-6 p-6 sm:p-8 md:grid-cols-12 md:items-center bg-drafting-dots">
       <div class="md:col-span-8 space-y-2">
-        <div class="font-mono text-xs uppercase tracking-widest text-[var(--teal)]">03 // Feed</div>
+        <div class="font-mono text-xs uppercase tracking-widest text-[var(--teal)]">03 // RSS</div>
         <h2 class="font-display text-xl font-bold text-[var(--ink)] sm:text-2xl">
           Follow along by RSS.
         </h2>

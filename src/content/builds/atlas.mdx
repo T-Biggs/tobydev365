@@ -11,6 +11,8 @@ order: 1
 code: BLD-01
 ---
 
+import Excalidraw from '@/components/Excalidraw.astro';
+
 ## Why I built it
 
 Looking after several Dynamics 365 environments means repeating the same handful of jobs all week: checking environment health, seeing what changed since the last release, pushing a single plug-in without importing a full solution, or unpicking a vague support ticket.
@@ -107,6 +109,13 @@ A few constraints are enforced in code rather than left to habit:
 - Test records are clearly marked and deleted at the end of each run.
 
 ## Rewriting the core
+
+<Excalidraw
+  src="/diagrams/atlas-core-pipeline.svg"
+  fig="DIAG-01"
+  alt="Atlas platform-neutral core pipeline connecting CLI, health-check site, MCP endpoint and sandboxed agent kit to pluggable providers"
+  caption="Every interface shares the same platform-neutral pipeline, guarded by SHA-256 plan hashes, per-environment OS file locks and architecture tests that block SDK leaks."
+/>
 
 The first version had Dataverse assumptions baked in everywhere — around 190 subcommands organised by component type and a single 77,000-line core library — which made it awkward to extend to anything else. I'm currently rewriting it around a **platform-neutral core** (`check → build → plan → apply → test → record → release`) with pluggable **providers**, starting with Dataverse.
 

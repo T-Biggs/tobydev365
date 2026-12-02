@@ -14,7 +14,7 @@ const {
   src,
   alt,
   caption,
-  fig = 'FIG.',
+  fig = 'DIAGRAM',
   source,
   adaptDark = true,
 } = Astro.props;
@@ -30,7 +30,7 @@ const uid = `excalidraw-${Math.random().toString(36).slice(2, 9)}`;
     <div class="flex items-center gap-2">
       <span class="font-semibold text-[var(--cobalt)]">{fig}</span>
       <span class="text-[var(--rule)]">//</span>
-      <span class="uppercase tracking-wider">Excalidraw Diagram</span>
+      <span class="uppercase tracking-wider">{sourceHref ? 'Excalidraw Diagram' : 'Architecture Diagram'}</span>
     </div>
     <div class="flex items-center gap-2">
       {sourceHref && (

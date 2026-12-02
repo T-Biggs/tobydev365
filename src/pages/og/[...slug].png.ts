@@ -21,10 +21,10 @@ export async function getStaticPaths() {
       params: { slug: 'default' },
       props: {
         card: {
-          kicker: 'SHEET // 00-INDEX',
+          kicker: 'DEV // TOBYDEV365',
           title: 'Notes on Dynamics 365, odd problems, and the tools I build.',
           subtitle: SITE.tagline,
-          footerLeft: `${SITE.author} · ${SITE.location} · Dev Notebook & Workshop`,
+          footerLeft: `${SITE.author} · ${SITE.location} · Dynamics 365 & .NET`,
           accent: 'cobalt',
         },
       },

@@ -140,7 +140,7 @@ I wanted one extension for day-to-day D365 work instead of half a dozen. It's Ma
 - **Query** — FetchXML and Web API GET requests, with paging and CSV export.
 - **Environment** — org, version, user, roles, teams and solutions.
 
-It runs its code inside the page itself, so it can see the form's client API and reuse the signed-in user's session — there's no authentication code in the extension at all. Queries are GET-only on purpose, and the few write actions are guarded: on anything that looks like production, you type part of the host name before it'll save.
+It runs its code inside the page itself, so it can see the form's client API and reuse the signed-in user's session — there's no authentication code in the extension at all. Queries are GET-only on purpose, and the few write actions are guarded: on anything that looks like production, you type part of the host name before it'll save. More detail in the [D365 Side Panel build note](/builds/d365-side-panel).
 
 ### A desktop UI for my CLI
 
@@ -148,4 +148,4 @@ This one builds its forms dynamically from the CLI's own list of commands and ru
 
 ---
 
-That's most of it for autumn. I'll write up the more interesting pieces properly over the next few weeks. The Sage sync and the agent costs already have their own deep dives: [Syncing on-premises Sage 200 into Dynamics 365 without ever writing to Sage](/articles/sage-200-to-dynamics-365) and [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs).
+That's most of it for autumn. Several of these now have their own deep dives: [Syncing on-premises Sage 200 into Dynamics 365 without ever writing to Sage](/articles/sage-200-to-dynamics-365), [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs), and [Seven things I check first in a Power Pages security review](/articles/power-pages-security-checklist).

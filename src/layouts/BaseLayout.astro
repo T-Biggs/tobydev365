@@ -106,7 +106,7 @@ const ogImageUrl = new URL(withBase(ogImage), siteOrigin);
           toggleButtons.forEach((btn) => {
             btn.setAttribute('aria-pressed', String(isDark));
             const label = btn.querySelector('[data-theme-label]');
-            if (label) label.textContent = isDark ? 'Blueprint' : 'Paper';
+            if (label) label.textContent = isDark ? 'Dark' : 'Light';
           });
         };
         const setTheme = (theme) => {

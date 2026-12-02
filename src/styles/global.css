@@ -3,42 +3,42 @@
 
 @layer base {
   :root {
-    --paper: #f5f2e9;
-    --surface: #fcfbf7;
-    --surface-muted: #ece7da;
-    --ink: #15171a;
-    --ink-muted: #525866;
-    --ink-faint: #7c8290;
-    --rule: #d6cfbe;
-    --rule-strong: #15171a;
-    --cobalt: #1b4fd8;
-    --cobalt-soft: rgba(27, 79, 216, 0.08);
-    --vermilion: #d9481c;
-    --vermilion-soft: rgba(217, 72, 28, 0.1);
-    --teal: #0f766e;
-    --teal-soft: rgba(15, 118, 110, 0.1);
-    --grid-line: rgba(27, 79, 216, 0.065);
-    --shadow-hard: #15171a;
+    --paper: #f6f8fb;
+    --surface: #ffffff;
+    --surface-muted: #eef2f6;
+    --ink: #0f172a;
+    --ink-muted: #475569;
+    --ink-faint: #64748b;
+    --rule: #d8e0ea;
+    --rule-strong: #0f172a;
+    --cobalt: #1d4ed8;
+    --cobalt-soft: rgba(29, 78, 216, 0.08);
+    --vermilion: #ea580c;
+    --vermilion-soft: rgba(234, 88, 12, 0.1);
+    --teal: #059669;
+    --teal-soft: rgba(5, 150, 105, 0.1);
+    --grid-line: rgba(15, 23, 42, 0.045);
+    --shadow-hard: #0f172a;
     color-scheme: light;
   }
 
   [data-theme="dark"] {
-    --paper: #0d1524;
-    --surface: #121d31;
-    --surface-muted: #182640;
-    --ink: #edf2fb;
-    --ink-muted: #a3b3cc;
-    --ink-faint: #7487a8;
-    --rule: #253654;
-    --rule-strong: #60a5fa;
-    --cobalt: #60a5fa;
-    --cobalt-soft: rgba(96, 165, 250, 0.12);
-    --vermilion: #fb7141;
-    --vermilion-soft: rgba(251, 113, 65, 0.14);
-    --teal: #2dd4bf;
-    --teal-soft: rgba(45, 212, 191, 0.12);
-    --grid-line: rgba(147, 197, 253, 0.07);
-    --shadow-hard: #050a14;
+    --paper: #0b1120;
+    --surface: #111827;
+    --surface-muted: #1e293b;
+    --ink: #f1f5f9;
+    --ink-muted: #94a3b8;
+    --ink-faint: #64748b;
+    --rule: #1e293b;
+    --rule-strong: #38bdf8;
+    --cobalt: #38bdf8;
+    --cobalt-soft: rgba(56, 189, 248, 0.12);
+    --vermilion: #fb923c;
+    --vermilion-soft: rgba(251, 146, 60, 0.14);
+    --teal: #34d399;
+    --teal-soft: rgba(52, 211, 153, 0.12);
+    --grid-line: rgba(148, 163, 184, 0.07);
+    --shadow-hard: #020617;
     color-scheme: dark;
   }
 

@@ -12,10 +12,10 @@ const currentPath = Astro.url.pathname;
       <div class="flex items-center gap-3">
         <span class="inline-flex items-center gap-1.5 text-[var(--ink)]">
           <span class="h-2 w-2 rounded-full bg-[var(--teal)]"></span>
-          DWG // {SITE.name.toUpperCase()}
+          dev // {SITE.name.toLowerCase()}
         </span>
         <span class="hidden sm:inline text-[var(--rule)]">|</span>
-        <span class="hidden sm:inline">INDEPENDENT DEV LOG · {SITE.location}</span>
+        <span class="hidden sm:inline">DYNAMICS 365 · .NET · {SITE.location}</span>
       </div>
       <div class="flex items-center gap-4">
         <a
@@ -97,12 +97,12 @@ const currentPath = Astro.url.pathname;
         type="button"
         data-theme-toggle
         aria-pressed="false"
-        aria-label="Toggle Blueprint dark mode"
-        title="Switch between Paper (light) and Blueprint (dark)"
+        aria-label="Toggle dark mode"
+        title="Switch between Light and Dark theme"
         class="inline-flex items-center gap-1.5 border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ink-muted)] hover:border-[var(--rule-strong)] hover:text-[var(--ink)] transition-colors cursor-pointer"
       >
         <span class="inline-block h-2.5 w-2.5 rounded-full border border-current bg-[var(--cobalt)]"></span>
-        <span data-theme-label class="hidden sm:inline">Paper</span>
+        <span data-theme-label class="hidden sm:inline">Light</span>
       </button>
 
       <button

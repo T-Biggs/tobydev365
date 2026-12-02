@@ -14,7 +14,7 @@ const statuses = ['All', ...new Set(builds.map((b) => b.data.status))];
 <BaseLayout title="Builds" description="Tools, extensions and side projects I've built.">
   <section class="border-b border-[var(--rule)] bg-drafting-grid">
     <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <div class="font-mono text-xs uppercase tracking-widest text-[var(--vermilion)]">02 // Workshop Showcase</div>
+      <div class="font-mono text-xs uppercase tracking-widest text-[var(--vermilion)]">02 // Builds</div>
       <h1 class="mt-2 font-display text-3xl font-bold text-[var(--ink)] sm:text-4xl">Builds &amp; Projects</h1>
       <p class="mt-3 max-w-2xl text-base text-[var(--ink-muted)]">
         Tools, CLIs and side projects: the problem behind each one, how it&apos;s put together, and what worked.
@@ -83,7 +83,7 @@ const statuses = ['All', ...new Set(builds.map((b) => b.data.status))];
                 </span>
               ))}
             </div>
-            <span class="shrink-0 font-mono text-xs text-[var(--cobalt)]">Spec →</span>
+            <span class="shrink-0 font-mono text-xs text-[var(--cobalt)]">Details →</span>
           </div>
         </a>
       ))}
