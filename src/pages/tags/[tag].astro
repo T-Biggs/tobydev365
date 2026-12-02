@@ -1,6 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { sortArticles } from '@/utils/content';
 import { formatDate, getReadingTime } from '@/utils/readingTime';
 import { withBase } from '@/utils/url';
 
@@ -14,9 +15,7 @@ export async function getStaticPaths() {
     params: { tag },
     props: {
       tag,
-      articles: articles
-        .filter((a) => a.data.tags.includes(tag))
-        .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()),
+      articles: sortArticles(articles.filter((a) => a.data.tags.includes(tag))),
     },
   }));
 }

@@ -5,7 +5,7 @@ pubDate: 2026-11-30
 category: Deep Dive
 tags: [dynamics-365, sage-200, integration, sql-server, architecture, tooling]
 featured: true
-code: ART-04
+code: ART-02
 draft: false
 ---
 

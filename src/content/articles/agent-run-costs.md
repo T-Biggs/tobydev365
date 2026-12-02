@@ -5,7 +5,7 @@ pubDate: 2026-11-30
 category: Deep Dive
 tags: [ai-agents, dynamics-365, tooling, cost, automation]
 featured: true
-code: ART-05
+code: ART-03
 relatedBuild: atlas
 draft: false
 ---

@@ -5,7 +5,7 @@ pubDate: 2026-12-01
 category: Deep Dive
 tags: [dynamics-365, dataverse, documentation, tooling, web-api, dotnet]
 featured: false
-code: ART-06
+code: ART-04
 draft: false
 ---
 
@@ -97,7 +97,7 @@ The Web API has a few habits that aren't obvious until you're pulling a whole en
 - **Large columns need a second request.** Form XML, view FetchXML and layout, workflow definitions, web resource content and plug-in assembly content are too heavy to list in bulk. The tool lists the rows first, then fetches the heavy column per row, in parallel.
 - **Relationships need type casts.** `RelationshipDefinitions` only returns the one-to-many or many-to-many details if you cast to the derived type.
 - **Role privileges come from a function**, `RetrieveRolePrivilegesRole`, not from a table you can query.
-- **Component layers must be filtered.** `msdyn_componentlayers` refuses a query unless you give it both a component ID and a component name.
+- **Component layers must be filtered.** `msdyn_componentlayers` refuses a query unless you give it both a component ID (`msdyn_componentid`) and a component type name (`msdyn_solutioncomponentname`).
 - **Not every lookup is a lookup.** On `appmodulecomponents`, the object ID is a plain GUID column, and asking for it as a lookup returns a 400.
 - **Ask only for the annotations you need.** Requesting all annotations inflates every payload; formatted values and lookup table names are enough.
 

@@ -2,6 +2,9 @@
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import GiscusComments from '@/components/GiscusComments.astro';
+import TableOfContents from '@/components/TableOfContents.astro';
+import { SITE } from '@/site.config';
+import { sortArticles } from '@/utils/content';
 import { formatDate, getReadingTime } from '@/utils/readingTime';
 import { withBase } from '@/utils/url';
 
@@ -9,184 +12,236 @@ export async function getStaticPaths() {
   const articles = await getCollection('articles', ({ data }) =>
     import.meta.env.PROD ? !data.draft : true,
   );
-  const sorted = articles.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+  const sorted = sortArticles(articles);
 
-  return sorted.map((article, index) => ({
-    params: { slug: article.id },
-    props: {
-      article,
-      prevArticle: sorted[index + 1] ?? null,
-      nextArticle: sorted[index - 1] ?? null,
-    },
-  }));
+  return sorted.map((article, index) => {
+    const tagSet = new Set(article.data.tags);
+    const relatedArticles = sorted
+      .filter((other) => other.id !== article.id)
+      .map((other) => ({
+        article: other,
+        overlap: other.data.tags.filter((t) => tagSet.has(t)).length,
+      }))
+      .filter((entry) => entry.overlap > 0)
+      .sort((a, b) => b.overlap - a.overlap)
+      .slice(0, 3)
+      .map((entry) => entry.article);
+
+    return {
+      params: { slug: article.id },
+      props: {
+        article,
+        prevArticle: sorted[index + 1] ?? null,
+        nextArticle: sorted[index - 1] ?? null,
+        relatedArticles,
+      },
+    };
+  });
 }
 
-const { article, prevArticle, nextArticle } = Astro.props;
+const { article, prevArticle, nextArticle, relatedArticles } = Astro.props;
 const { Content, headings } = await render(article);
 const readingTime = getReadingTime(article.body);
-const toc = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
 
 const builds = await getCollection('builds');
 const relatedBuild = article.data.relatedBuild
   ? builds.find((b) => b.id === article.data.relatedBuild)
   : null;
+
+const siteOrigin = Astro.site ?? new URL('https://tobydev365.github.io');
+const ogImage = `/og/articles/${article.id}.png`;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: article.data.title,
+  description: article.data.description,
+  datePublished: article.data.pubDate.toISOString(),
+  ...(article.data.updatedDate ? { dateModified: article.data.updatedDate.toISOString() } : {}),
+  image: new URL(withBase(ogImage), siteOrigin).href,
+  url: new URL(Astro.url.pathname, siteOrigin).href,
+  author: {
+    '@type': 'Person',
+    name: SITE.author,
+    url: SITE.githubUrl,
+  },
+  publisher: {
+    '@type': 'Person',
+    name: SITE.name,
+  },
+  keywords: article.data.tags.join(', '),
+};
 ---
 
 <BaseLayout
   title={article.data.title}
   description={article.data.description}
   ogType="article"
+  ogImage={ogImage}
   pubDate={article.data.pubDate}
+  updatedDate={article.data.updatedDate}
+  jsonLd={jsonLd}
 >
-  <!-- Article Header Sheet -->
-  <header class="border-b border-[var(--rule)] bg-drafting-grid">
-    <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-      <div class="flex flex-wrap items-center gap-2 font-mono text-xs text-[var(--ink-muted)] mb-5">
-        <a href={withBase('/articles')} class="hover:text-[var(--cobalt)] transition-colors">
-          ← Articles
-        </a>
-        <span class="text-[var(--rule)]">/</span>
-        {article.data.code && <span class="font-semibold text-[var(--ink)]">{article.data.code}</span>}
-        <span class="text-[var(--cobalt)] uppercase">[{article.data.category}]</span>
-        {article.data.draft && (
-          <span class="stamp text-[var(--vermilion)] bg-[var(--vermilion-soft)]">Draft</span>
-        )}
-      </div>
+  <div data-pagefind-body>
+    <!-- Article Header Sheet -->
+    <header class="border-b border-[var(--rule)] bg-drafting-grid">
+      <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+        <div class="flex flex-wrap items-center gap-2 font-mono text-xs text-[var(--ink-muted)] mb-5" data-pagefind-ignore>
+          <a href={withBase('/articles')} class="hover:text-[var(--cobalt)] transition-colors">
+            ← Articles
+          </a>
+          <span class="text-[var(--rule)]">/</span>
+          {article.data.code && <span class="font-semibold text-[var(--ink)]">{article.data.code}</span>}
+          <span class="text-[var(--cobalt)] uppercase">[{article.data.category}]</span>
+          {article.data.draft && (
+            <span class="stamp text-[var(--vermilion)] bg-[var(--vermilion-soft)]">Draft</span>
+          )}
+        </div>
 
-      <h1 class="max-w-4xl font-display text-3xl font-bold leading-tight text-[var(--ink)] sm:text-4xl lg:text-5xl">
-        {article.data.title}
-      </h1>
+        <h1 class="max-w-4xl font-display text-3xl font-bold leading-tight text-[var(--ink)] sm:text-4xl lg:text-5xl">
+          {article.data.title}
+        </h1>
 
-      <p class="mt-4 max-w-3xl text-base leading-relaxed text-[var(--ink-muted)] sm:text-lg">
-        {article.data.description}
-      </p>
+        <p class="mt-4 max-w-3xl text-base leading-relaxed text-[var(--ink-muted)] sm:text-lg">
+          {article.data.description}
+        </p>
 
-      <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--rule)] pt-4 font-mono text-xs text-[var(--ink-muted)]">
-        <span>
-          PUBLISHED{' '}
-          <time class="text-[var(--ink)] font-medium" datetime={article.data.pubDate.toISOString()}>
-            {formatDate(article.data.pubDate)}
-          </time>
-        </span>
-        {article.data.updatedDate && (
+        <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--rule)] pt-4 font-mono text-xs text-[var(--ink-muted)]" data-pagefind-ignore>
           <span>
-            UPDATED{' '}
-            <time class="text-[var(--ink)] font-medium" datetime={article.data.updatedDate.toISOString()}>
-              {formatDate(article.data.updatedDate)}
+            PUBLISHED{' '}
+            <time class="text-[var(--ink)] font-medium" datetime={article.data.pubDate.toISOString()}>
+              {formatDate(article.data.pubDate)}
             </time>
           </span>
-        )}
-        <span>{readingTime.toUpperCase()}</span>
+          {article.data.updatedDate && (
+            <span>
+              UPDATED{' '}
+              <time class="text-[var(--ink)] font-medium" datetime={article.data.updatedDate.toISOString()}>
+                {formatDate(article.data.updatedDate)}
+              </time>
+            </span>
+          )}
+          <span>{readingTime.toUpperCase()}</span>
+        </div>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <!-- Main Two-Column Reading Area -->
-  <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6" data-pagefind-body>
-    <div class="grid gap-12 lg:grid-cols-12">
-      <!-- Prose column -->
-      <article class="lg:col-span-8 min-w-0">
-        <div class="prose prose-drafting max-w-none">
-          <Content />
-        </div>
+    <!-- Main Two-Column Reading Area -->
+    <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <div class="grid gap-12 lg:grid-cols-12">
+        <!-- Prose column -->
+        <article class="lg:col-span-8 min-w-0">
+          <TableOfContents headings={headings} variant="mobile" />
 
-        <!-- Tags & RSS strip -->
-        <div class="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--rule)] pt-6">
-          <div class="flex flex-wrap gap-2">
-            {article.data.tags.map((tag) => (
-              <a
-                href={withBase(`/tags/${tag}`)}
-                class="border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1 font-mono text-xs text-[var(--ink-muted)] hover:border-[var(--cobalt)] hover:text-[var(--cobalt)] transition-colors"
-              >
-                #{tag}
-              </a>
-            ))}
+          <div class="prose prose-drafting max-w-none">
+            <Content />
           </div>
-          <a
-            href={withBase('/rss.xml')}
-            class="font-mono text-xs text-[var(--vermilion)] hover:underline"
-          >
-            RSS Feed ●
-          </a>
-        </div>
 
-        <!-- Prev / Next Navigation -->
-        {(prevArticle || nextArticle) && (
-          <nav
-            aria-label="Article navigation"
-            class="mt-10 grid gap-4 sm:grid-cols-2 border-t border-[var(--rule)] pt-8"
-          >
-            {prevArticle ? (
-              <a href={withBase(`/articles/${prevArticle.id}`)} class="plate-card p-4">
-                <div class="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-faint)]">
-                  ← Previous Article
-                </div>
-                <div class="mt-1 font-display text-sm font-bold text-[var(--ink)]">
-                  {prevArticle.data.title}
-                </div>
-              </a>
-            ) : (
-              <div></div>
-            )}
-            {nextArticle && (
-              <a href={withBase(`/articles/${nextArticle.id}`)} class="plate-card p-4 sm:text-right">
-                <div class="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-faint)]">
-                  Next Article →
-                </div>
-                <div class="mt-1 font-display text-sm font-bold text-[var(--ink)]">
-                  {nextArticle.data.title}
-                </div>
-              </a>
-            )}
-          </nav>
-        )}
+          <!-- Tags & RSS strip -->
+          <div class="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--rule)] pt-6" data-pagefind-ignore>
+            <div class="flex flex-wrap gap-2">
+              {article.data.tags.map((tag) => (
+                <a
+                  href={withBase(`/tags/${tag}`)}
+                  class="border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1 font-mono text-xs text-[var(--ink-muted)] hover:border-[var(--cobalt)] hover:text-[var(--cobalt)] transition-colors"
+                >
+                  #{tag}
+                </a>
+              ))}
+            </div>
+            <a
+              href={withBase('/rss.xml')}
+              class="font-mono text-xs text-[var(--vermilion)] hover:underline"
+            >
+              RSS Feed ●
+            </a>
+          </div>
 
-        <GiscusComments />
-      </article>
+          <!-- Prev / Next Navigation -->
+          {(prevArticle || nextArticle) && (
+            <nav
+              aria-label="Article navigation"
+              data-pagefind-ignore
+              class="mt-10 grid gap-4 sm:grid-cols-2 border-t border-[var(--rule)] pt-8"
+            >
+              {prevArticle ? (
+                <a href={withBase(`/articles/${prevArticle.id}`)} class="plate-card p-4">
+                  <div class="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-faint)]">
+                    ← Previous Article
+                  </div>
+                  <div class="mt-1 font-display text-sm font-bold text-[var(--ink)]">
+                    {prevArticle.data.title}
+                  </div>
+                </a>
+              ) : (
+                <div></div>
+              )}
+              {nextArticle && (
+                <a href={withBase(`/articles/${nextArticle.id}`)} class="plate-card p-4 sm:text-right">
+                  <div class="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-faint)]">
+                    Next Article →
+                  </div>
+                  <div class="mt-1 font-display text-sm font-bold text-[var(--ink)]">
+                    {nextArticle.data.title}
+                  </div>
+                </a>
+              )}
+            </nav>
+          )}
 
-      <!-- Sticky Right Margin Spec Sidebar -->
-      <aside class="lg:col-span-4 space-y-6" data-pagefind-ignore>
-        <div class="lg:sticky lg:top-28 space-y-6">
-          {toc.length > 0 && (
-            <div class="border border-[var(--rule)] bg-[var(--surface)] p-5">
-              <div class="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--cobalt)] mb-3">
-                // Contents
+          <div data-pagefind-ignore>
+            <GiscusComments />
+          </div>
+        </article>
+
+        <!-- Sticky Right Margin Spec Sidebar -->
+        <aside class="lg:col-span-4 space-y-6" data-pagefind-ignore>
+          <div class="lg:sticky lg:top-28 space-y-6">
+            <TableOfContents headings={headings} variant="desktop" />
+
+            {relatedBuild && (
+              <div class="border border-[var(--rule-strong)] bg-[var(--surface)] p-5 shadow-[4px_4px_0_0_var(--cobalt)]">
+                <div class="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--vermilion)] mb-2">
+                  // Related Build
+                </div>
+                <a
+                  href={withBase(`/builds/${relatedBuild.id}`)}
+                  class="block font-display text-lg font-bold text-[var(--ink)] hover:text-[var(--cobalt)] transition-colors"
+                >
+                  {relatedBuild.data.title} →
+                </a>
+                <p class="mt-1.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+                  {relatedBuild.data.tagline}
+                </p>
               </div>
-              <nav aria-label="Table of contents">
-                <ul class="space-y-2 text-sm">
-                  {toc.map((heading) => (
-                    <li class={heading.depth === 3 ? 'pl-3.5 border-l border-[var(--rule)]' : ''}>
+            )}
+
+            {relatedArticles.length > 0 && (
+              <div class="border border-[var(--rule)] bg-[var(--surface)] p-5">
+                <div class="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--cobalt)] mb-3">
+                  // More to Read
+                </div>
+                <ul class="space-y-3">
+                  {relatedArticles.map((item) => (
+                    <li>
                       <a
-                        href={`#${heading.slug}`}
-                        class="block text-[var(--ink-muted)] hover:text-[var(--cobalt)] transition-colors leading-snug"
+                        href={withBase(`/articles/${item.id}`)}
+                        class="group block"
                       >
-                        {heading.text}
+                        <div class="font-display text-sm font-bold text-[var(--ink)] group-hover:text-[var(--cobalt)] transition-colors leading-snug">
+                          {item.data.title}
+                        </div>
+                        <div class="mt-0.5 font-mono text-[10px] text-[var(--ink-faint)]">
+                          {item.data.code ? `${item.data.code} · ` : ''}{formatDate(item.data.pubDate)}
+                        </div>
                       </a>
                     </li>
                   ))}
                 </ul>
-              </nav>
-            </div>
-          )}
-
-          {relatedBuild && (
-            <div class="border border-[var(--rule-strong)] bg-[var(--surface)] p-5 shadow-[4px_4px_0_0_var(--cobalt)]">
-              <div class="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--vermilion)] mb-2">
-                // Related Build
               </div>
-              <a
-                href={withBase(`/builds/${relatedBuild.id}`)}
-                class="block font-display text-lg font-bold text-[var(--ink)] hover:text-[var(--cobalt)] transition-colors"
-              >
-                {relatedBuild.data.title} →
-              </a>
-              <p class="mt-1.5 text-xs leading-relaxed text-[var(--ink-muted)]">
-                {relatedBuild.data.tagline}
-              </p>
-            </div>
-          )}
-        </div>
-      </aside>
+            )}
+          </div>
+        </aside>
+      </div>
     </div>
   </div>
 </BaseLayout>

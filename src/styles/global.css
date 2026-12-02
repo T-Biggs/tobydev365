@@ -180,6 +180,57 @@
   font-style: normal;
 }
 
+/* Responsive horizontal scroll for Markdown tables on small viewports */
+.prose-drafting table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: collapse;
+}
+
+.prose-drafting thead,
+.prose-drafting tbody {
+  width: 100%;
+}
+
+.prose-drafting th,
+.prose-drafting td {
+  white-space: normal;
+  min-width: 6.5rem;
+}
+
+/* Subtle heading anchor link revealed on hover/focus */
+.prose-drafting :where(h2, h3)[id] {
+  position: relative;
+}
+
+.prose-drafting .heading-anchor {
+  margin-left: 0.45rem;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.78em;
+  font-weight: 500;
+  color: var(--ink-faint);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+.prose-drafting :where(h2, h3)[id]:hover .heading-anchor,
+.prose-drafting .heading-anchor:focus-visible {
+  opacity: 1;
+}
+
+.prose-drafting .heading-anchor:hover {
+  color: var(--cobalt);
+}
+
+/* Active TOC link state */
+.toc-link[aria-current="true"] {
+  color: var(--cobalt);
+  font-weight: 600;
+}
+
 /* Excalidraw dark mode smart adaptation (for light-exported SVGs) */
 [data-theme="dark"] .excalidraw-adapt {
   filter: invert(0.92) hue-rotate(180deg) contrast(1.04);

@@ -2,6 +2,8 @@
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import StatusBadge from '@/components/StatusBadge.astro';
+import TableOfContents from '@/components/TableOfContents.astro';
+import { sortArticles } from '@/utils/content';
 import { formatDate } from '@/utils/readingTime';
 import { withBase } from '@/utils/url';
 
@@ -16,123 +18,141 @@ export async function getStaticPaths() {
 }
 
 const { build } = Astro.props;
-const { Content } = await render(build);
+const { Content, headings } = await render(build);
 
-const relatedArticles = (
+const relatedArticles = sortArticles(
   await getCollection('articles', ({ data }) =>
     (import.meta.env.PROD ? !data.draft : true) && data.relatedBuild === build.id,
-  )
-).sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+  ),
+);
 ---
 
-<BaseLayout title={build.data.title} description={build.data.summary}>
-  <header class="border-b border-[var(--rule)] bg-drafting-grid">
-    <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-      <div class="flex flex-wrap items-center gap-3 font-mono text-xs text-[var(--ink-muted)] mb-5">
-        <a href={withBase('/builds')} class="hover:text-[var(--cobalt)] transition-colors">← Builds</a>
-        <span class="text-[var(--rule)]">/</span>
-        {build.data.code && <span class="font-semibold text-[var(--ink)]">{build.data.code}</span>}
-        <StatusBadge status={build.data.status} />
-      </div>
+<BaseLayout
+  title={build.data.title}
+  description={build.data.summary}
+  ogImage={`/og/builds/${build.id}.png`}
+>
+  <div data-pagefind-body>
+    <header class="border-b border-[var(--rule)] bg-drafting-grid">
+      <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+        <div class="flex flex-wrap items-center gap-3 font-mono text-xs text-[var(--ink-muted)] mb-5" data-pagefind-ignore>
+          <a href={withBase('/builds')} class="hover:text-[var(--cobalt)] transition-colors">← Builds</a>
+          <span class="text-[var(--rule)]">/</span>
+          {build.data.code && <span class="font-semibold text-[var(--ink)]">{build.data.code}</span>}
+          <StatusBadge status={build.data.status} />
+        </div>
 
-      <div class="grid gap-8 lg:grid-cols-12 lg:items-start">
-        <div class="lg:col-span-8">
-          <h1 class="font-display text-3xl font-bold text-[var(--ink)] sm:text-5xl">
-            {build.data.title}
-          </h1>
-          <p class="mt-4 text-lg leading-relaxed text-[var(--ink-muted)]">
-            {build.data.tagline}
-          </p>
+        <div class="grid gap-8 lg:grid-cols-12 lg:items-start">
+          <div class="lg:col-span-8">
+            <h1 class="font-display text-3xl font-bold text-[var(--ink)] sm:text-5xl">
+              {build.data.title}
+            </h1>
+            <p class="mt-4 text-lg leading-relaxed text-[var(--ink-muted)]">
+              {build.data.tagline}
+            </p>
 
-          {(build.data.repoUrl || build.data.liveUrl) && (
-            <div class="mt-6 flex flex-wrap gap-3">
-              {build.data.liveUrl && (
-                <a
-                  href={build.data.liveUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex items-center gap-2 border-2 border-[var(--rule-strong)] bg-[var(--cobalt)] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-white shadow-[3px_3px_0_0_var(--shadow-hard)]"
-                >
-                  Open Live ↗
-                </a>
-              )}
-              {build.data.repoUrl && (
-                <a
-                  href={build.data.repoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex items-center gap-2 border-2 border-[var(--rule-strong)] bg-[var(--surface)] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ink)] shadow-[3px_3px_0_0_var(--rule)]"
-                >
-                  Source Code ↗
-                </a>
-              )}
+            {(build.data.repoUrl || build.data.liveUrl) && (
+              <div class="mt-6 flex flex-wrap gap-3" data-pagefind-ignore>
+                {build.data.liveUrl && (
+                  <a
+                    href={build.data.liveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-2 border-2 border-[var(--rule-strong)] bg-[var(--cobalt)] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-white shadow-[3px_3px_0_0_var(--shadow-hard)]"
+                  >
+                    Open Live ↗
+                  </a>
+                )}
+                {build.data.repoUrl && (
+                  <a
+                    href={build.data.repoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-2 border-2 border-[var(--rule-strong)] bg-[var(--surface)] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ink)] shadow-[3px_3px_0_0_var(--rule)]"
+                  >
+                    Source Code ↗
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+
+          <!-- Spec Box -->
+          <aside class="lg:col-span-4 border-2 border-[var(--rule-strong)] bg-[var(--surface)] shadow-[5px_5px_0_0_var(--shadow-hard)]" data-pagefind-ignore>
+            <div class="border-b border-[var(--rule)] bg-[var(--paper)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+              BUILD SPEC
             </div>
+            <dl class="divide-y divide-[var(--rule)] font-mono text-xs">
+              <div class="grid grid-cols-3 px-4 py-2.5">
+                <dt class="text-[var(--ink-faint)]">YEAR</dt>
+                <dd class="col-span-2 text-[var(--ink)]">{build.data.year}</dd>
+              </div>
+              <div class="grid grid-cols-3 px-4 py-2.5">
+                <dt class="text-[var(--ink-faint)]">STATUS</dt>
+                <dd class="col-span-2 text-[var(--ink)]">{build.data.status}</dd>
+              </div>
+              {build.data.highlight && (
+                <div class="px-4 py-3">
+                  <dt class="text-[var(--ink-faint)] mb-1">OUTCOME</dt>
+                  <dd class="text-[var(--cobalt)] font-semibold">{build.data.highlight}</dd>
+                </div>
+              )}
+              <div class="px-4 py-3">
+                <dt class="text-[var(--ink-faint)] mb-2">STACK</dt>
+                <dd class="flex flex-wrap gap-1.5">
+                  {build.data.stack.map((tech) => (
+                    <span class="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 text-[10px] text-[var(--ink)]">
+                      {tech}
+                    </span>
+                  ))}
+                </dd>
+              </div>
+            </dl>
+          </aside>
+        </div>
+      </div>
+    </header>
+
+    <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <div class="grid gap-12 lg:grid-cols-12">
+        <div class="lg:col-span-8 min-w-0">
+          <TableOfContents headings={headings} variant="mobile" />
+
+          <div class="prose prose-drafting max-w-none">
+            <Content />
+          </div>
+
+          {relatedArticles.length > 0 && (
+            <section class="mt-14 border-t border-[var(--rule)] pt-8" data-pagefind-ignore>
+              <div class="font-mono text-xs uppercase tracking-widest text-[var(--cobalt)] mb-4">
+                // Related Write-ups
+              </div>
+              <div class="space-y-3">
+                {relatedArticles.map((article) => (
+                  <a
+                    href={withBase(`/articles/${article.id}`)}
+                    class="plate-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-4"
+                  >
+                    <div>
+                      <div class="font-display text-base font-bold text-[var(--ink)]">{article.data.title}</div>
+                      <p class="text-xs text-[var(--ink-muted)] mt-0.5">{article.data.description}</p>
+                    </div>
+                    <span class="shrink-0 font-mono text-xs text-[var(--ink-faint)]">
+                      {formatDate(article.data.pubDate)} →
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </section>
           )}
         </div>
 
-        <!-- Spec Box -->
-        <aside class="lg:col-span-4 border-2 border-[var(--rule-strong)] bg-[var(--surface)] shadow-[5px_5px_0_0_var(--shadow-hard)]">
-          <div class="border-b border-[var(--rule)] bg-[var(--paper)] px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-            BUILD SPEC
+        <aside class="lg:col-span-4 space-y-6" data-pagefind-ignore>
+          <div class="lg:sticky lg:top-28 space-y-6">
+            <TableOfContents headings={headings} variant="desktop" />
           </div>
-          <dl class="divide-y divide-[var(--rule)] font-mono text-xs">
-            <div class="grid grid-cols-3 px-4 py-2.5">
-              <dt class="text-[var(--ink-faint)]">YEAR</dt>
-              <dd class="col-span-2 text-[var(--ink)]">{build.data.year}</dd>
-            </div>
-            <div class="grid grid-cols-3 px-4 py-2.5">
-              <dt class="text-[var(--ink-faint)]">STATUS</dt>
-              <dd class="col-span-2 text-[var(--ink)]">{build.data.status}</dd>
-            </div>
-            {build.data.highlight && (
-              <div class="px-4 py-3">
-                <dt class="text-[var(--ink-faint)] mb-1">OUTCOME</dt>
-                <dd class="text-[var(--cobalt)] font-semibold">{build.data.highlight}</dd>
-              </div>
-            )}
-            <div class="px-4 py-3">
-              <dt class="text-[var(--ink-faint)] mb-2">STACK</dt>
-              <dd class="flex flex-wrap gap-1.5">
-                {build.data.stack.map((tech) => (
-                  <span class="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 text-[10px] text-[var(--ink)]">
-                    {tech}
-                  </span>
-                ))}
-              </dd>
-            </div>
-          </dl>
         </aside>
       </div>
     </div>
-  </header>
-
-  <div class="mx-auto max-w-4xl px-4 py-10 sm:px-6" data-pagefind-body>
-    <div class="prose prose-drafting max-w-none">
-      <Content />
-    </div>
-
-    {relatedArticles.length > 0 && (
-      <section class="mt-14 border-t border-[var(--rule)] pt-8" data-pagefind-ignore>
-        <div class="font-mono text-xs uppercase tracking-widest text-[var(--cobalt)] mb-4">
-          // Related Write-ups
-        </div>
-        <div class="space-y-3">
-          {relatedArticles.map((article) => (
-            <a
-              href={withBase(`/articles/${article.id}`)}
-              class="plate-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-4"
-            >
-              <div>
-                <div class="font-display text-base font-bold text-[var(--ink)]">{article.data.title}</div>
-                <p class="text-xs text-[var(--ink-muted)] mt-0.5">{article.data.description}</p>
-              </div>
-              <span class="shrink-0 font-mono text-xs text-[var(--ink-faint)]">
-                {formatDate(article.data.pubDate)} →
-              </span>
-            </a>
-          ))}
-        </div>
-      </section>
-    )}
   </div>
 </BaseLayout>

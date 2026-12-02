@@ -10,18 +10,26 @@ interface Props {
   title?: string;
   description?: string;
   ogType?: 'website' | 'article';
+  ogImage?: string;
   pubDate?: Date;
+  updatedDate?: Date;
+  jsonLd?: Record<string, unknown>;
 }
 
 const {
   title,
   description = SITE.description,
   ogType = 'website',
+  ogImage = '/og/default.png',
   pubDate,
+  updatedDate,
+  jsonLd,
 } = Astro.props;
 
+const siteOrigin = Astro.site ?? new URL('https://tobydev365.github.io');
 const pageTitle = title ? `${title} — ${SITE.name}` : `${SITE.name} — Field Notes & Builds`;
-const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://tobydev365.github.io');
+const canonicalUrl = new URL(Astro.url.pathname, siteOrigin);
+const ogImageUrl = new URL(withBase(ogImage), siteOrigin);
 ---
 
 <!doctype html>
@@ -41,10 +49,17 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://tobydev3
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl.href} />
     <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:image" content={ogImageUrl.href} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     {pubDate && <meta property="article:published_time" content={pubDate.toISOString()} />}
-    <meta name="twitter:card" content="summary" />
+    {updatedDate && <meta property="article:modified_time" content={updatedDate.toISOString()} />}
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl.href} />
+
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
 
     <!-- Fonts: Space Grotesk (display), IBM Plex Sans (prose), JetBrains Mono (technical spec/code) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -57,12 +72,11 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://tobydev3
     <!-- Light-first theme initialisation (prevents flash) -->
     <script is:inline>
       (() => {
-        const stored = localStorage.getItem('tobydev365-theme');
-        if (stored === 'dark') {
-          document.documentElement.setAttribute('data-theme', 'dark');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'light');
-        }
+        let stored = null;
+        try {
+          stored = localStorage.getItem('tobydev365-theme');
+        } catch {}
+        document.documentElement.setAttribute('data-theme', stored === 'dark' ? 'dark' : 'light');
       })();
     </script>
   </head>
@@ -87,11 +101,24 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://tobydev3
     <script is:inline>
       (() => {
         const toggleButtons = document.querySelectorAll('[data-theme-toggle]');
+        const syncButtons = (theme) => {
+          const isDark = theme === 'dark';
+          toggleButtons.forEach((btn) => {
+            btn.setAttribute('aria-pressed', String(isDark));
+            const label = btn.querySelector('[data-theme-label]');
+            if (label) label.textContent = isDark ? 'Blueprint' : 'Paper';
+          });
+        };
         const setTheme = (theme) => {
           document.documentElement.setAttribute('data-theme', theme);
-          localStorage.setItem('tobydev365-theme', theme);
+          try {
+            localStorage.setItem('tobydev365-theme', theme);
+          } catch {}
+          syncButtons(theme);
           document.dispatchEvent(new CustomEvent('theme-change', { detail: { theme } }));
         };
+
+        syncButtons(document.documentElement.getAttribute('data-theme') || 'light');
 
         toggleButtons.forEach((btn) => {
           btn.addEventListener('click', () => {

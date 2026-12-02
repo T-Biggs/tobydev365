@@ -64,7 +64,7 @@ A plugin of skills, agents and commands that takes a plain-language work item th
 - **A guard hook** checks every command an agent tries to run. Agents can only reach environments I've pinned for them, and a project's own settings can narrow that list but never widen it.
 - **An OS-level sandbox** wraps every run, with network access limited to the pinned hosts, sign-in and package feeds.
 
-Over a series of hardening rounds, the kit went from 12 of 14 test items passing to 14 of 14 inside the sandbox, and the reviewer went from catching 13 to 26 of 30 deliberately planted bugs. The "Recent work: autumn 2026" article linked below covers how the cost per item came down.
+Over a series of hardening rounds, the kit went from 12 of 14 test items passing to 14 of 14 inside the sandbox, and the reviewer went from catching 13 to 26 of 30 deliberately planted bugs (later reaching 28 of 30 once the review step was reworked). [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs) covers how the cost per item came down.
 
 ### Run logging
 

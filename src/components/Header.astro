@@ -96,12 +96,13 @@ const currentPath = Astro.url.pathname;
       <button
         type="button"
         data-theme-toggle
+        aria-pressed="false"
         aria-label="Toggle Blueprint dark mode"
         title="Switch between Paper (light) and Blueprint (dark)"
         class="inline-flex items-center gap-1.5 border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--ink-muted)] hover:border-[var(--rule-strong)] hover:text-[var(--ink)] transition-colors cursor-pointer"
       >
         <span class="inline-block h-2.5 w-2.5 rounded-full border border-current bg-[var(--cobalt)]"></span>
-        <span class="hidden sm:inline">Theme</span>
+        <span data-theme-label class="hidden sm:inline">Paper</span>
       </button>
 
       <button

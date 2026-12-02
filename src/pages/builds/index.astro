@@ -8,7 +8,7 @@ const builds = (
   await getCollection('builds', ({ data }) => (import.meta.env.PROD ? !data.draft : true))
 ).sort((a, b) => a.data.order - b.data.order);
 
-const statuses = ['All', 'Shipped', 'Active', 'Lab', 'Archived'];
+const statuses = ['All', ...new Set(builds.map((b) => b.data.status))];
 ---
 
 <BaseLayout title="Builds" description="Tools, extensions and side projects I've built.">
@@ -20,22 +20,25 @@ const statuses = ['All', 'Shipped', 'Active', 'Lab', 'Archived'];
         Tools, CLIs and side projects: the problem behind each one, how it&apos;s put together, and what worked.
       </p>
 
-      <div class="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Filter builds by status">
-        {statuses.map((st, idx) => (
-          <button
-            type="button"
-            data-filter-status={st}
-            class:list={[
-              'status-btn border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors cursor-pointer',
-              idx === 0
-                ? 'border-[var(--rule-strong)] bg-[var(--vermilion)] text-white'
-                : 'border-[var(--rule)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--rule-strong)] hover:text-[var(--ink)]',
-            ]}
-          >
-            {st}
-          </button>
-        ))}
-      </div>
+      {statuses.length > 2 && (
+        <div class="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter builds by status">
+          {statuses.map((st, idx) => (
+            <button
+              type="button"
+              data-filter-status={st}
+              aria-pressed={idx === 0 ? 'true' : 'false'}
+              class:list={[
+                'status-btn border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors cursor-pointer',
+                idx === 0
+                  ? 'border-[var(--rule-strong)] bg-[var(--vermilion)] text-white'
+                  : 'border-[var(--rule)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--rule-strong)] hover:text-[var(--ink)]',
+              ]}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   </section>
 
@@ -97,6 +100,7 @@ const statuses = ['All', 'Shipped', 'Active', 'Lab', 'Archived'];
         const selected = btn.getAttribute('data-filter-status');
         buttons.forEach((b) => {
           const active = b === btn;
+          b.setAttribute('aria-pressed', String(active));
           b.classList.toggle('bg-[var(--vermilion)]', active);
           b.classList.toggle('text-white', active);
           b.classList.toggle('border-[var(--rule-strong)]', active);

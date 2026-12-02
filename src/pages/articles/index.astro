@@ -1,12 +1,13 @@
 ---
 import { getCollection } from 'astro:content';
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { sortArticles } from '@/utils/content';
 import { formatDate, getReadingTime } from '@/utils/readingTime';
 import { withBase } from '@/utils/url';
 
-const articles = (
-  await getCollection('articles', ({ data }) => (import.meta.env.PROD ? !data.draft : true))
-).sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+const articles = sortArticles(
+  await getCollection('articles', ({ data }) => (import.meta.env.PROD ? !data.draft : true)),
+);
 
 const categories = ['All', ...new Set(articles.map((a) => a.data.category))];
 ---
@@ -21,11 +22,12 @@ const categories = ['All', ...new Set(articles.map((a) => a.data.category))];
       </p>
 
       <!-- Category filter buttons -->
-      <div class="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Filter articles by category">
+      <div class="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter articles by category">
         {categories.map((cat, idx) => (
           <button
             type="button"
             data-filter-cat={cat}
+            aria-pressed={idx === 0 ? 'true' : 'false'}
             class:list={[
               'filter-btn border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors cursor-pointer',
               idx === 0
@@ -103,6 +105,7 @@ const categories = ['All', ...new Set(articles.map((a) => a.data.category))];
         const selected = btn.getAttribute('data-filter-cat');
         buttons.forEach((b) => {
           const active = b === btn;
+          b.setAttribute('aria-pressed', String(active));
           b.classList.toggle('bg-[var(--cobalt)]', active);
           b.classList.toggle('text-white', active);
           b.classList.toggle('border-[var(--rule-strong)]', active);

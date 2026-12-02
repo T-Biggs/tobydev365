@@ -85,6 +85,9 @@ const pagefindJsUrl = withBase('/pagefind/pagefind.js');
       }
     });
 
+    const escapeHtml = (str) =>
+      String(str).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
     let timer;
     input.addEventListener('input', () => {
       clearTimeout(timer);
@@ -99,15 +102,15 @@ const pagefindJsUrl = withBase('/pagefind/pagefind.js');
         if (!pf) return;
         const search = await pf.search(query);
         if (!search.results.length) {
-          resultsEl.innerHTML = `<p class="font-mono text-xs text-[var(--ink-muted)]">No matches for "${query.replace(/</g, '&lt;')}".</p>`;
+          resultsEl.innerHTML = `<p class="font-mono text-xs text-[var(--ink-muted)]">No matches for "${escapeHtml(query)}".</p>`;
           return;
         }
         const items = await Promise.all(search.results.slice(0, 8).map((r) => r.data()));
         resultsEl.innerHTML = items
           .map(
             (item) => `
-            <a href="${item.url}" class="block border border-[var(--rule)] bg-[var(--paper)] p-3 hover:border-[var(--cobalt)] transition-colors">
-              <div class="font-display text-sm font-semibold text-[var(--ink)]">${item.meta?.title || item.url}</div>
+            <a href="${escapeHtml(item.url)}" class="block border border-[var(--rule)] bg-[var(--paper)] p-3 hover:border-[var(--cobalt)] transition-colors">
+              <div class="font-display text-sm font-semibold text-[var(--ink)]">${escapeHtml(item.meta?.title || item.url)}</div>
               <p class="mt-1 text-xs text-[var(--ink-muted)] line-clamp-2">${item.excerpt || ''}</p>
             </a>
           `,

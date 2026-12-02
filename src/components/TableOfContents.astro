@@ -1,0 +1,112 @@
+---
+interface Heading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+interface Props {
+  headings: Heading[];
+  variant: 'mobile' | 'desktop';
+}
+
+const { headings, variant } = Astro.props;
+const toc = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
+---
+
+{toc.length > 0 && variant === 'mobile' && (
+  <details class="lg:hidden mb-8 border border-[var(--rule)] bg-[var(--surface)]" data-pagefind-ignore>
+    <summary class="flex cursor-pointer items-center justify-between px-4 py-3 font-mono text-xs font-semibold uppercase tracking-widest text-[var(--cobalt)] select-none">
+      <span>// Contents ({toc.length})</span>
+      <span class="text-[var(--ink-faint)]">+</span>
+    </summary>
+    <nav aria-label="Table of contents" class="border-t border-[var(--rule)] px-4 py-3">
+      <ul class="space-y-2 text-sm">
+        {toc.map((heading) => (
+          <li class={heading.depth === 3 ? 'pl-3.5 border-l border-[var(--rule)]' : ''}>
+            <a
+              href={`#${heading.slug}`}
+              class="block text-[var(--ink-muted)] hover:text-[var(--cobalt)] transition-colors leading-snug"
+            >
+              {heading.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </details>
+)}
+
+{toc.length > 0 && variant === 'desktop' && (
+  <div class="hidden lg:block border border-[var(--rule)] bg-[var(--surface)] p-5">
+    <div class="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--cobalt)] mb-3">
+      // Contents
+    </div>
+    <nav aria-label="Table of contents">
+      <ul class="space-y-2 text-sm">
+        {toc.map((heading) => (
+          <li class={heading.depth === 3 ? 'pl-3.5 border-l border-[var(--rule)]' : ''}>
+            <a
+              href={`#${heading.slug}`}
+              data-toc-link={heading.slug}
+              class="toc-link block text-[var(--ink-muted)] hover:text-[var(--cobalt)] transition-colors leading-snug"
+            >
+              {heading.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+)}
+
+{toc.length > 0 && variant === 'desktop' && (
+  <script is:inline>
+    (() => {
+      // Enhance prose headings with subtle copyable anchor links
+      const prose = document.querySelector('.prose-drafting');
+      if (prose) {
+        prose.querySelectorAll('h2[id], h3[id]').forEach((heading) => {
+          if (heading.querySelector('.heading-anchor')) return;
+          const anchor = document.createElement('a');
+          anchor.href = `#${heading.id}`;
+          anchor.className = 'heading-anchor';
+          anchor.setAttribute('aria-label', `Link to section: ${heading.textContent?.trim() || heading.id}`);
+          anchor.textContent = '#';
+          heading.appendChild(anchor);
+        });
+      }
+
+      // Highlight active heading in desktop TOC
+      const links = Array.from(document.querySelectorAll('[data-toc-link]'));
+      if (!links.length) return;
+      const targets = links
+        .map((link) => document.getElementById(link.getAttribute('data-toc-link') || ''))
+        .filter(Boolean);
+      if (!targets.length) return;
+
+      const setActive = (id) => {
+        links.forEach((link) => {
+          const isMatch = link.getAttribute('data-toc-link') === id;
+          if (isMatch) link.setAttribute('aria-current', 'true');
+          else link.removeAttribute('aria-current');
+        });
+      };
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const visible = entries
+            .filter((e) => e.isIntersecting)
+            .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+          if (visible.length > 0) {
+            setActive(visible[0].target.id);
+          }
+        },
+        { rootMargin: '-96px 0px -65% 0px', threshold: 0 },
+      );
+
+      targets.forEach((el) => observer.observe(el));
+      setActive(targets[0].id);
+    })();
+  </script>
+)}

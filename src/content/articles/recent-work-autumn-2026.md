@@ -5,7 +5,7 @@ pubDate: 2026-11-30
 category: Field Note
 tags: [dynamics-365, power-pages, integration, ai-agents, tooling]
 featured: false
-code: ART-03
+code: ART-01
 relatedBuild: atlas
 draft: false
 ---
@@ -144,8 +144,8 @@ It runs its code inside the page itself, so it can see the form's client API and
 
 ### A desktop UI for my CLI
 
-This one builds its forms dynamically from the CLI's own list of commands and runs the installed CLI as a child process, so all of its existing safety checks still apply. Dry run is ticked by default. It works on macOS and Windows, though I've put it on hold — more on why in the Atlas build note.
+This one builds its forms dynamically from the CLI's own list of commands and runs the installed CLI as a child process, so all of its existing safety checks still apply. Dry run is ticked by default. It works on macOS and Windows, though I've put it on hold — more on why in the [Atlas build note](/builds/atlas).
 
 ---
 
-That's most of it for autumn. I'll write up the more interesting pieces properly over the next few weeks. The Sage sync and the agent costs already have their own deep dives: "Syncing on-premises Sage 200 into Dynamics 365 without ever writing to Sage" and "Cutting AI agent runs from $3.65 to $0.38 per work item".
+That's most of it for autumn. I'll write up the more interesting pieces properly over the next few weeks. The Sage sync and the agent costs already have their own deep dives: [Syncing on-premises Sage 200 into Dynamics 365 without ever writing to Sage](/articles/sage-200-to-dynamics-365) and [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs).
