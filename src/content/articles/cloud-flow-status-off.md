@@ -27,7 +27,7 @@ Solution-aware cloud flows are stored in Dataverse as rows in the `workflow` tab
 | 1 | Activated (on) |
 | 2 | Suspended |
 
-Querying every solution-aware cloud flow through the Web API takes one `GET`:
+Querying every solution-aware cloud flow through the Dataverse Web API (OData v4) takes one `GET`:
 
 ```http
 GET /api/data/v9.2/workflows?$select=workflowid,name,statecode,statuscode,modifiedon&$filter=category eq 5 and type eq 1&$orderby=name asc

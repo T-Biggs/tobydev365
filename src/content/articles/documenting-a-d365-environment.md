@@ -29,7 +29,7 @@ Two rules shaped everything else.
 
 ## The hard part: what counts as custom?
 
-A Dynamics 365 environment is mostly Microsoft. A typical one carries thousands of tables, columns, forms and processes from first-party apps, and the custom part you actually care about is a small slice of that. Getting that slice right is the heart of the tool, and the filtering code is the one part I've been strictest about. Every rule in it exists because of a trap I hit on a real environment, and the rule is that nobody "simplifies" it without writing a failing test first.
+A Dynamics 365 environment is mostly Microsoft. A typical one carries thousands of tables, columns, forms and processes from first-party apps, and the custom part you actually care about is a small slice of that. Getting that slice right is the heart of the tool, and the filtering code is the one part I've been strictest about. Every rule in it exists because of a trap I hit on a real environment, so nothing gets "simplified" without a failing test first.
 
 These are the traps, and the rules that came out of them.
 
@@ -47,7 +47,7 @@ Excluding anything published by Microsoft sounds simple: skip publishers whose n
 
 ### 4. Managed state lies
 
-It's tempting to use "managed" as a shortcut for "not ours". But your own solutions are managed in test and production, and some Microsoft components show up unmanaged. On its own, `ismanaged` is unreliable, so it's only ever one signal among several.
+It's tempting to use "managed" as a shortcut for "not ours" (in Dataverse, managed solutions are locked packages installed into test and production, while unmanaged ones are editable source layers). But your own solutions are managed in test and production, and some Microsoft components show up unmanaged. On its own, `ismanaged` is unreliable, so it's only ever one signal among several.
 
 ### 5. Counts get inflated by plumbing
 
@@ -107,8 +107,8 @@ Here are the exact request shapes that save the most guesswork:
 # Only the two annotations you actually need
 Prefer: odata.include-annotations="OData.Community.Display.V1.FormattedValue,Microsoft.Dynamics.CRM.lookuplogicalname"
 
-# 1:N relationships require a derived-type cast
-GET /api/data/v9.2/EntityDefinitions(LogicalName='example_item')/OneToManyRelationships?$select=SchemaName,ReferencedEntity,ReferencingEntity,ReferencingAttribute
+# RelationshipDefinitions requires a derived-type cast for 1:N (or N:N) properties
+GET /api/data/v9.2/RelationshipDefinitions/Microsoft.Dynamics.CRM.OneToManyRelationshipMetadata?$select=SchemaName,ReferencedEntity,ReferencingEntity,ReferencingAttribute
 
 # Role privileges come from a function, not a queryable entity set
 GET /api/data/v9.2/RetrieveRolePrivilegesRole(RoleId=<role-guid>)
@@ -157,7 +157,7 @@ Filled-in explanations are kept when the documents are regenerated, so re-runnin
 
 The first version was about 4,300 lines of Python. When I rewrote it in .NET, I didn't wrap or translate it line by line; I rebuilt it, and ported the generators rule for rule. To prove the port was right, I ran both versions on the same test data and compared the output: **all 19 documents were byte-for-byte identical**.
 
-The rewrite also turned up something the Python version had got away with. Validating the Word output against the Open XML schema found elements in the wrong order: paragraph spacing before indentation, a missing table grid, borders out of sequence. Word tends to repair those silently, which is exactly why nobody had noticed. They're fixed now.
+The rewrite also turned up something the Python version had got away with. Validating the Word output against the Open XML (`.docx`) schema found elements in the wrong order: paragraph spacing before indentation, a missing table grid, borders out of sequence. Word tends to repair those silently, which is exactly why nobody had noticed. They're fixed now.
 
 ## What I'd do differently, and what's next
 

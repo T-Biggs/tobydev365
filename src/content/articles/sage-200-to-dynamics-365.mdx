@@ -31,7 +31,7 @@ I set three rules at the start, and they made a surprising number of later decis
 
 **1. The sync never writes to Sage.** It's the system of record. No triggers, no change tracking, no helper tables in its databases. Anything that touches Sage's schema becomes a risk at the next Sage upgrade and a difficult support conversation.
 
-**2. Only real source data goes into Dynamics 365.** If Sage has the value, send it as it is. If it doesn't, leave the field empty. I learned this one properly early on: my first full load gave every account number a company prefix to keep them unique across trading companies. It worked, it looked tidy, and it was wrong — those values didn't exist anywhere in Sage. A few hundred accounts were bulk-deleted and reloaded with the real codes.
+**2. Only real source data goes into Dynamics 365.** If Sage has the value, send it as it is. If it doesn't, leave the field empty. I learned this early on: my first full load gave every account number a company prefix to keep them unique across trading companies. It worked, it looked tidy, and it was wrong — those values didn't exist anywhere in Sage. A few hundred accounts were bulk-deleted and reloaded with the real codes.
 
 **3. Design first, then build.** Every open question went into a short decisions workbook — a proposal per item and an agree/change drop-down — before any of it was built.
 
@@ -90,7 +90,7 @@ Even reading has to be done carefully. The customer had moved away from a previo
 
 Their Sage admin suggested a pattern that I've since adopted as my default:
 
-- **One view per Sage table per company**, living in the staging database, each reading with `NOLOCK`.
+- **One view per Sage table per company**, living in the staging database, each reading with `NOLOCK` (SQL Server's `READ UNCOMMITTED` hint, which reads without taking shared locks).
 - The views are **generated from a company config table**, so pointing at a different environment — or adding a company — just means re-running one procedure. Twelve tables across three companies came to 36 views without writing any of them by hand.
 - Every extract reads through those views, never Sage's tables directly. It also gives the admin one place that lists every object we read, which is exactly what they grant access against.
 - The admin added an **index on the last-modified column** of the busiest tables. Out of the box, most of them only had a primary key index, so the "anything changed?" check below would have been a full table scan every five minutes.
@@ -126,7 +126,7 @@ BEGIN
     RETURN;
 END
 
--- Cheap change check across the read-only NOLOCK views
+-- Cheap change check across the read-only NOLOCK views (abbreviated; full query covers all six tables)
 DECLARE @maxUpdated datetime2, @lastWatermark datetime2;
 SELECT @lastWatermark = LastWatermark FROM staging.SyncState WHERE JobName = 'Incremental';
 
@@ -137,14 +137,14 @@ SELECT @maxUpdated = MAX(UpdatedAt) FROM (
     UNION ALL SELECT MAX(DateTimeUpdated) FROM staging.vSage_Ledger
 ) AS t;
 
-IF @maxUpdated <= @lastWatermark
+IF @maxUpdated IS NULL OR (@lastWatermark IS NOT NULL AND @maxUpdated <= @lastWatermark)
 BEGIN
     SELECT 'idle' AS RunStatus;
     RETURN;
 END
 
 -- Extract window starts 10 minutes before the stored watermark to cover overlap
-DECLARE @windowStart datetime2 = DATEADD(MINUTE, -10, @lastWatermark);
+DECLARE @windowStart datetime2 = DATEADD(MINUTE, -10, COALESCE(@lastWatermark, '1900-01-01'));
 ```
 
 - A **full extract** runs nightly, on the first run after 2am.
@@ -216,7 +216,7 @@ Each version got a number, and there were a lot of them. Most of the early ones 
 
 ## What's next
 
-The sync is running in development with no duplicates, and secondary-company customers sit under the right parent wherever the link exists in Sage. One company's links still need agreeing with the customer. Still on the list:
+The sync is running in development with no duplicates, and secondary-company customers sit under the right parent wherever the link exists in Sage. One company's cross-links still need sign-off from the customer. Still on the list:
 
 - Building the alert emails, which need a step made in the platform's own designer.
 - **Splitting the one large task into three** — accounts and contacts on a short schedule, orders and invoices on longer ones — so a big backlog of orders never delays a customer change.

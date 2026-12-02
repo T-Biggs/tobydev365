@@ -20,10 +20,10 @@ I tried going down that road first, and it's almost always the wrong trade-off. 
 Proprietary binary task exports are usually twenty years of accumulated internals:
 
 - Custom container headers and table-of-contents (TOC) records with internal slot indexes.
-- Legacy compression chunks (for example 12-bit LZW streams) wrapped around nested binary payloads.
-- Serialised connector metadata (such as `.NET` binary formatter blobs) holding hundreds of version-sensitive flags, GUIDs and layout coordinates.
+- Legacy compression chunks (for example 12-bit LZW — Lempel–Ziv–Welch — streams) wrapped around nested binary payloads.
+- Serialised connector metadata (such as `.NET` `BinaryFormatter` payloads) holding hundreds of version-sensitive flags, GUIDs and layout coordinates.
 
-If you generate a file from scratch and miss a single undocumented flag, the importer doesn't give you a helpful schema error — it throws a raw COM `HRESULT` like `0x800414f9` or silently crashes the desktop client when someone opens a step.
+If you generate a file from scratch and miss a single undocumented flag, the importer doesn't give you a helpful schema error — it throws a raw COM `HRESULT` error code like `0x800414f9` or silently crashes the desktop client when someone opens a step.
 
 ## The golden-export patching rule
 
@@ -59,7 +59,7 @@ Even with a clean round-trip, closed importers enforce invisible invariants that
 
 ### 1. Internal slot indexes vs display IDs
 
-Renumbering a task's internal table-of-contents index to "tidy it up" can make the importer reject the file outright. Keep the template's internal index layout intact, and only generate a fresh logical GUID (`LGID`) when cloning a task so the server treats it as a distinct copy rather than overwriting the original.
+Renumbering a task's internal table-of-contents index to "tidy it up" can make the importer reject the file outright. Keep the template's internal index layout intact, and only generate a fresh logical GUID when cloning a task so the server treats it as a distinct copy rather than overwriting the original.
 
 ### 2. Cloning steps leaves hidden cross-references
 

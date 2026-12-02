@@ -9,11 +9,11 @@ code: ART-03
 draft: false
 ---
 
-One of the slowest feedback loops in Dynamics 365 development is testing front-end changes. Edit a form script, HTML web resource or PCF control, build it, upload it, publish customisations, hard-refresh the browser, click back to the right record, and then find out you mistyped a column name.
+One of the slowest feedback loops in Dynamics 365 development is testing front-end changes. Edit a form script, HTML web resource or Power Apps Component Framework (PCF) control, build it, upload it, publish customisations, hard-refresh the browser, click back to the right record, and then find out you mistyped a column name.
 
 It gets even harder when you want repeatable checks in a terminal, in CI, or from a coding agent that can't sign into an interactive browser session.
 
-To tighten that loop, I run headless checks in Node using `jsdom`, a small stand-in `Xrm`, and (when I want real data) a bearer token against a dev environment. It runs in seconds instead of minutes, and catches most regressions before anything touches a browser.
+To tighten that loop, I run headless checks in Node using `jsdom` (a pure-JavaScript DOM implementation), a small stand-in `Xrm` (Dynamics 365's client-side API), and — when I want real data — a bearer token against a dev environment. It runs in seconds instead of minutes, and catches most regressions before anything touches a browser.
 
 ## HTML web resources against live dev data
 
@@ -49,8 +49,9 @@ function createXrmStub({ orgUrl, token }) {
     },
     WebApi: {
       async retrieveMultipleRecords(entityLogicalName, options = '') {
-        // Map singular logical name to entity set name in your test helper
-        const res = await fetch(`${apiBase}/${entityLogicalName}s${options}`, { headers });
+        // Callers may omit the leading '?'; map logical names to entity set names in your helper
+        const query = options ? (options.startsWith('?') ? options : `?${options}`) : '';
+        const res = await fetch(`${apiBase}/${entityLogicalName}s${query}`, { headers });
         if (!res.ok) throw new Error(`Web API ${res.status}: ${await res.text()}`);
         return res.json();
       },
@@ -109,7 +110,7 @@ Repeat with unchanged server state and assert that the `PATCH` goes through clea
 
 ## Two pitfalls that bit me
 
-Both of these look obvious once you've hit them once, and both waste an hour if you haven't.
+Both look obvious in hindsight, and both can easily cost an hour if you haven't met them before.
 
 ### 1. Don't load scripts with strict-mode `eval`
 
@@ -129,7 +130,7 @@ That matches how the browser actually executes multi-script web resources and im
 
 ### 2. Cross-realm `instanceof` and equality failures
 
-Objects, arrays and `Date` instances created inside `jsdom` (or a Node `vm` context) come from a different JavaScript realm than your test runner. In Node assertions, that means:
+Objects, arrays and `Date` instances created inside `jsdom` (or a Node `vm` context) live in a different JavaScript **realm** — a separate global environment with its own built-in prototypes — than your test runner. In Node assertions, that means:
 
 - `value instanceof Date` returns `false` even when `value` is a valid `Date` from `jsdom`.
 - Deep-equality checks in some assertion libraries fail on plain objects or arrays across realms.

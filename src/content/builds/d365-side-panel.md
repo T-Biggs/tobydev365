@@ -19,7 +19,7 @@ I wanted one Chrome side-panel extension that stays open alongside the Dynamics 
 
 ## How it's put together
 
-The entire extension is plain JavaScript with ES modules and **Manifest V3** — no bundler, no transpiler, load unpacked straight from disk.
+The entire extension is plain JavaScript with ES modules and **Manifest V3** — no bundler and no transpiler; you load it unpacked straight from disk.
 
 It splits cleanly into two halves:
 
@@ -57,7 +57,7 @@ async function ensureBridge(tabId) {
 
 Four tabs cover most of what I reach for during a week:
 
-- **Form:** toggle logical names, unlock read-only fields, reveal hidden fields/sections, highlight dirty fields, copy record/table IDs, clone or fill test data, jump to the form editor, open records by GUID, and launch Microsoft's documented URL debug flags.
+- **Form:** toggle logical names, unlock read-only fields, reveal hidden fields/sections, highlight unsaved (dirty) fields, copy record/table IDs, clone or fill test data, jump to the form editor, open records by GUID, and launch Microsoft's documented URL debug flags.
 - **Record:** inspect raw values, formatted values, columns, choices, audit history and table processes for the open record, plus a Web API viewer content script.
 - **Query & Build:** run FetchXML and Dataverse Web API `GET` queries with full paging, saved views, query history, CSV download, impersonation (`run-as`), and a builder that turns a query into ready-to-paste Web API, FetchXML, `Xrm.WebApi`, `fetch`, C#, Power Automate, REST Client or Postman snippets.
 - **Environment:** org details, version, current user, direct security roles, teams, solutions, metadata browser, solution layers and quick links to the maker and admin portals (driven by `bapEnvironmentId` from the global context).
@@ -73,7 +73,7 @@ Having these one click away in the Form tab saves constantly hunting through doc
 | `&flags=DisableFormLibraries=true` | Stops custom form libraries from loading |
 | `&flags=DisableWebResourceControls=true` | Suppresses embedded web resource controls |
 | `&flags=DisableFormCommandbar=true` | Disables custom command bar logic |
-| `&flags=DisableBusinessProcessFlow=true` | Hides the BPF while isolating form issues |
+| `&flags=DisableBusinessProcessFlow=true` | Hides the Business Process Flow (BPF) while isolating form issues |
 | `&ribbondebug=true` | Opens Command Checker on the command bar |
 | `&monitor=true` | Enables live Monitor telemetry on the session |
 | `&navbar=off` | Hides the top navigation bar |
@@ -99,7 +99,7 @@ A few Chrome MV3 and Dataverse Web API details that took real digging:
 function extractPagingCookie(rawCookieXml) {
   const match = rawCookieXml?.match(/pagingcookie="([^"]+)"/);
   if (!match) return null;
-  // Dataverse encodes the inner cookie twice
+  // Dataverse encodes the inner cookie twice; XML-escape before placing into paging-cookie="..."
   return decodeURIComponent(decodeURIComponent(match[1]));
 }
 ```

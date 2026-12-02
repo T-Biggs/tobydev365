@@ -13,20 +13,20 @@ import Excalidraw from '@/components/Excalidraw.astro';
 
 Most Power Pages security issues aren't exotic platform bugs. They're configuration mistakes layered up over months of quick fixes, copied templates and settings nobody dared delete once the portal went live.
 
-When I'm asked to review an existing portal, I start strictly read-only. Download the site metadata with `pac pages download`, open the folder locally, and read the YAML, Liquid, JavaScript and site settings as code. Everything is searchable, nothing touches production, and you see what's actually deployed rather than what someone remembers configuring.
+When I'm asked to review an existing portal, I start strictly read-only. Download the site metadata with `pac pages download`, open the folder locally, and read the YAML, Liquid (Power Pages' server-side templating language), JavaScript and site settings as code. Everything is searchable, nothing touches production, and you see what's actually deployed rather than what someone remembers configuring.
 
 ```bash
 pac pages download --path ./portal-snapshot --webSiteId <website-guid> --modelVersion 2
 ```
 
-Once it's on disk, a few quick greps surface most of the high-risk settings in seconds before you even start reading templates:
+Once it's on disk, a few quick greps across the downloaded website subfolder surface most of the high-risk settings in seconds before you even start reading templates:
 
 ```bash
 # Secrets, Web API settings, OIDC flags and framing/CORS headers
-grep -rniE "ClientSecret|WebhookSecret|Webapi/|ValidateIssuer|ValidateAudience|frame-ancestors|Allow-Origin" ./portal-snapshot/sitesetting.yml
+grep -rniE "ClientSecret|WebhookSecret|Webapi/|ValidateIssuer|ValidateAudience|frame-ancestors|Allow-Origin" ./portal-snapshot/
 
 # Liquid queries pulling directly from query strings
-grep -rniE "request\.params|\|\s*liquid" ./portal-snapshot/web-templates/ ./portal-snapshot/web-pages/
+grep -rniE "request\.params|\|\s*liquid" ./portal-snapshot/
 ```
 
 These are the seven things I check first.
@@ -88,10 +88,10 @@ List every `Webapi/*` site setting alongside the table permissions for that tabl
 
 ## 4. CORS and framing headers that cancel out your defences
 
-Portal response headers are also configured via site settings, and two combinations quietly undo protections people think they have:
+Portal response headers are also configured via site settings, and two combinations cause trouble:
 
-- **Wildcard CORS with credentials.** Setting `Access-Control-Allow-Origin` to `*` alongside `Allow-Credentials: true` and wildcard allowed headers is far too broad. Restrict origins to the exact host names that actually need to call the portal.
-- **`frame-ancestors *` in CSP overriding `X-Frame-Options`.** Many sites set `X-Frame-Options: SAMEORIGIN` to block clickjacking, and also have a loose `Content-Security-Policy` with `frame-ancestors *`. In modern browsers, CSP `frame-ancestors` takes precedence over `X-Frame-Options`, so any site on the internet can still embed the portal in an iframe.
+- **Overly broad CORS rules.** Setting `Access-Control-Allow-Origin: *` alongside `Access-Control-Allow-Credentials: true` and wildcard allowed headers is both invalid under the browser CORS specification and a strong sign that cross-origin access was opened up without review. Restrict origins to the exact hostnames that legitimately need to call the portal.
+- **`frame-ancestors *` in CSP overriding `X-Frame-Options`.** Many sites set `X-Frame-Options: SAMEORIGIN` to block clickjacking, and also have a loose `Content-Security-Policy` (CSP) header with `frame-ancestors *`. In modern browsers, CSP `frame-ancestors` takes precedence over `X-Frame-Options`, so any site on the internet can still embed the portal in an iframe.
 
 ```text
 # Loose (overrides X-Frame-Options: SAMEORIGIN)
@@ -105,11 +105,11 @@ Verify the actual headers returned by the live portal with `curl -sI https://<po
 
 ## 5. OpenID Connect validation flags and brute-force limits
 
-If the portal uses an external OpenID Connect identity provider, inspect every `Authentication/OpenIdConnect/*` setting:
+If the portal uses an external OpenID Connect (OIDC) identity provider, inspect every `Authentication/OpenIdConnect/*` setting:
 
 - Check that **`ValidateIssuer`** and **`ValidateAudience`** aren't turned off. Disabling them is a common debugging shortcut during initial setup that accidentally survives into production.
 - Check whether open registration, local login and invitations match what the site actually intends to allow.
-- Check lockout settings such as invalid-attempt thresholds (`MaxInvalidAttemptsFromIPAddress`, and watch out for typos in the setting name — a misspelt site setting is silently ignored by the portal).
+- Check login-throttling thresholds — and watch Microsoft's exact spelling. The official IP lockout setting is famously spelt `Authentication/LoginThrottling/MaxInvaildAttemptsFromIPAddress` (*Invaild*, not *Invalid*). Fixing the typo yourself causes the portal to ignore the setting silently.
 
 ## 6. Client-side-only rules and unescaped Liquid / FetchXML
 
@@ -127,7 +127,7 @@ Whenever a portal handles bookings, pricing, eligibility or approvals, inspect t
 <condition attribute="example_code" operator="eq" value="{{ safe_code }}" />
 ```
 
-- **Unescaped output and `| liquid`.** Rendering user-supplied values or search strings with raw concatenation or the `| liquid` filter opens up XSS or template-injection paths, even on pages you forgot were still reachable. Use `| escape` when outputting untrusted text into HTML.
+- **Unescaped output and `| liquid`.** Rendering user-supplied values or search strings with raw concatenation or the `| liquid` filter opens up cross-site scripting (XSS) or template-injection paths, even on pages you forgot were still reachable. Use `| escape` when outputting untrusted text into HTML.
 
 ## 7. Leftover pages, duplicate settings and dead templates
 

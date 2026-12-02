@@ -30,7 +30,7 @@ Each work item goes through four steps, each one a separate headless agent run:
 1. **Refine.** Turn the plain-language request into a user story with acceptance criteria, open questions, a short design note and a **change file**: a YAML description of the tables, columns, form fields and views the item needs.
 2. **Build to approval.** Create a branch, check the change file and do a dry run against dev, then stop once for approval. That stop is where it says what will be permanent once applied, such as logical names, column types and choice values.
 3. **Build after approval.** Apply the change to dev, sync the solution back into source control, bump the version, run the PR checks and commit.
-4. **Review.** Read the diff and the PR check output, and bring in plug-in or PCF reviewers only if C# or PCF code changed.
+4. **Review.** Read the diff and the PR check output, and bring in plug-in or Power Apps Component Framework (PCF) reviewers only if C# or PCF code changed.
 
 All of it runs against throwaway test backlogs, such as asset maintenance, equipment loans and visitor management, with mistakes deliberately planted for the reviewer to find. That gives me a fixed answer key: I know exactly what a good review should catch.
 
@@ -92,7 +92,7 @@ One more, smaller leak: a mismatch between how the allow-list named the CLI and 
 
 The first round went after the obvious waste:
 
-- **Strip headless runs back to what they need.** Excluding my personal plugins and MCP tools from headless runs took about 40% off every step.
+- **Strip headless runs back to what they need.** Excluding my personal plugins and Model Context Protocol (MCP) tools from headless runs took about 40% off every step.
 - **Set a model on every step on purpose.** A mid-size model became the default for building.
 - **One approval gate per item.** Earlier versions stopped and resumed several times per item. Each resume reloaded context, so one stop is cheaper as well as easier to use.
 
@@ -158,7 +158,7 @@ Once the cost was low, wall-clock time became the thing I noticed. And the model
 | Build, metadata item | 145–256 s | 111–148 s |
 | Build, plug-in item | 256–517 s | 120–147 s |
 
-The sync was slow because it exported the unmanaged and managed solutions one after the other. Running both exports at the same time on two connections produced identical files in a fraction of the time. The PCF deploy now uploads only the control files that actually changed, as long as the manifest's shape hasn't. The rest came from small things, such as a deploy that slept a fixed 60 seconds and a shell timeout that cut off a long command, so the agent then sat polling it for several calls.
+The sync was slow because it exported the unmanaged and managed solutions one after the other. Running both exports at the same time on two connections produced identical files in a fraction of the time. The PCF deploy now uploads only the control files that actually changed, as long as the control manifest's shape hasn't changed. The rest came from small things, such as a deploy that slept a fixed 60 seconds and a shell timeout that cut off a long command, so the agent then sat polling it for several calls.
 
 To find these, I split each step into **model time** and **tool time** from the run's transcript: the gap between a tool call and its result is tool time, and the rest is the model. A metadata item came to about 3m20s in total, and one command, applying the change, was 77–97 seconds of it. Dataverse's own latency also varies by ±20 seconds between runs, so I learned to judge timings over several items rather than one.
 
@@ -179,7 +179,7 @@ The most useful lesson from all of this was where wasted calls really come from.
 - **A silent skip.** A command scaffolded a new plug-in but only wrote a test stub in some projects, and didn't say so. The agent spent five calls looking for a file that was never created.
 - **A hint without a path.** The PR check's own "next step" hint suggested writing to a file, so the agent wrote it, read it back, amended the commit and ran the check again.
 - **An expected warning that looked like an error.** A dry run warned that a new plug-in class "isn't in the package", which is true until you build, so the agent ran an extra build to make the warning go away.
-- **An error with no location.** When two parallel items both appended to the same registration file, a merge left conflict markers, and the YAML error didn't name the file. The agent spent about twelve calls digging through git to find it.
+- **An error with no location.** When two parallel items both appended to the same registration file, a merge left conflict markers, and the YAML error didn't name the file. The agent spent about twelve calls digging through Git to find it.
 
 None of these needed a better prompt. Each one needed the tool to say what it had done, or exactly what to do next:
 

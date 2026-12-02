@@ -41,7 +41,7 @@ It's since grown into four parts.
 
 ### The CLI
 
-The CLI builds and deploys solutions piece by piece: schema, plug-ins and their steps, web resources, PCF controls, Power Pages, ribbons, security roles and environment settings. Schema lives in YAML and is applied idempotently — a re-run reports `skip` for everything already in place.
+The CLI builds and deploys solutions piece by piece: schema, plug-ins and their steps, web resources, Power Apps Component Framework (PCF) controls, Power Pages, ribbons, security roles and environment settings. Schema lives in YAML and is applied idempotently — a re-run reports `skip` for everything already in place.
 
 It also has commands for the jobs around delivery:
 
@@ -57,7 +57,7 @@ A Blazor site runs read-only checks across environments nightly or on demand, st
 
 ### The MCP endpoint
 
-The same read-only tools are exposed over MCP, so AI assistants — in an editor, in a terminal or in Teams — can inspect an environment directly instead of guessing at its shape.
+The same read-only tools are exposed over the Model Context Protocol (MCP), so AI assistants — in an editor, in a terminal or in Teams — can inspect an environment directly instead of guessing at its shape.
 
 ### The agent kit
 
@@ -127,7 +127,7 @@ A few constraints are enforced in code rather than left to habit:
 
 - Reads run as the app identity. **Writes only run as a named user**, in dev, or via an approved release pipeline.
 - Credentials are declared with an intent — read-only, maker or support. If a read-only credential turns out to have write permissions, Atlas refuses to run with it.
-- Any action touching production requires typing the host name out in full.
+- Any action touching production requires typing the hostname out in full.
 - Never a full solution import into dev; changes go in piece by piece.
 - Snapshots strip secrets and URL keys, and users are counted rather than named.
 - Test records are clearly marked and deleted at the end of each run.
@@ -169,5 +169,5 @@ The Dataverse provider currently works offline — reading the solution as unpac
 - **Log costs before optimising.** Recording token usage per work item made the waste obvious straight away and brought runs down from about $3.65 to $0.38 each.
 - **Fix the tool's output, not the prompt.** Most wasted agent calls came from output that left a gap — a silent skip, a hint with no file path, a warning that was actually expected.
 - **Git history beats line blame for config ownership.** When several tickets append to the same shared config file, line blame points at the wrong one. The commit that introduced the related class file is a much more reliable way to trace ownership.
-- **File locks behave differently across OSes.** On macOS and Linux, .NET surfaces a held lock as a raw errno (35 or 11) rather than the Windows sharing-violation codes, which took some digging to catch.
+- **File locks behave differently across OSes.** On macOS and Linux, .NET surfaces a held lock as a raw `errno` (`35` on macOS, `11` on Linux) rather than Windows' sharing- and lock-violation codes, which took some digging to catch.
 - **Leave the desktop UI until last.** I built a desktop front end that generated forms straight from the CLI's command metadata. It worked, but it was rough and duplicated effort better spent on the web UI, so I parked it.

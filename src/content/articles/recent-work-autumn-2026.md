@@ -140,7 +140,7 @@ I wanted one extension for day-to-day D365 work instead of half a dozen. It's Ma
 - **Query** — FetchXML and Web API GET requests, with paging and CSV export.
 - **Environment** — org, version, user, roles, teams and solutions.
 
-It runs its code inside the page itself, so it can see the form's client API and reuse the signed-in user's session — there's no authentication code in the extension at all. Queries are GET-only on purpose, and the few write actions are guarded: on anything that looks like production, you type part of the host name before it'll save. More detail in the [D365 Side Panel build note](/builds/d365-side-panel).
+It runs its code inside the page itself, so it can see the form's client API and reuse the signed-in user's session — there's no authentication code in the extension at all. Queries are GET-only on purpose, and the few write actions are guarded: on anything that looks like production, you type part of the hostname before it'll save. More detail in the [D365 Side Panel build note](/builds/d365-side-panel).
 
 ### A desktop UI for my CLI
 

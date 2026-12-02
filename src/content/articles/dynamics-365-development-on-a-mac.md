@@ -21,9 +21,9 @@ Here's what works cleanly, what breaks, and how I bridged the gaps.
 More of the modern Dynamics 365 stack is cross-platform than people assume:
 
 - **.NET 10 / C# development:** building CLI tools, Azure Functions, early-bound models and unit tests works natively with the .NET SDK and an editor like VS Code or Cursor.
-- **TypeScript & PCF controls:** Node, npm, TypeScript with `@types/xrm`, Vite/esbuild form bundles and headless `jsdom` tests all run fast on Apple Silicon.
+- **TypeScript & PCF controls:** Node, npm, TypeScript with `@types/xrm`, Vite/esbuild form bundles, Power Apps Component Framework (PCF) controls and headless `jsdom` tests all run fast on Apple Silicon.
 - **Power Platform CLI (`pac`):** runs natively via the .NET global tool for auth profiles, solution export/unpack, Power Pages download/upload and `pac plugin push`.
-- **Browser-based dev tooling:** replacing several Windows desktop utilities with a [Chrome MV3 side-panel extension](/builds/d365-side-panel) covers form debugging, FetchXML/Web API queries, record inspection and metadata browsing right inside the browser.
+- **Browser-based dev tooling:** replacing several Windows desktop utilities with a [Chrome Manifest V3 (MV3) side-panel extension](/builds/d365-side-panel) covers form debugging, FetchXML/Web API queries, record inspection and metadata browsing right inside the browser.
 
 ## The gaps that still bite on a Mac
 
@@ -50,11 +50,11 @@ export DOTNET_ROOT="/opt/homebrew/opt/dotnet/libexec"
 export PATH="$PATH:$HOME/.dotnet/tools"
 ```
 
-For any new plug-in work, use **Dependent Assemblies (plug-in packages)** instead of IL-merging — Microsoft doesn't support merged DLLs, and packages build cleanly with standard `dotnet build`.
+For any new plug-in work, use **Dependent Assemblies (plug-in packages)** instead of IL-merging (combining multiple DLLs into one) — Microsoft doesn't support merged DLLs, and packages build cleanly with standard `dotnet build`.
 
-### 3. `pac` CLI TTY crashes in scripts
+### 3. `pac` CLI terminal (TTY) crashes in scripts
 
-Some versions of the `pac` CLI crash on macOS when probing terminal capabilities in non-interactive shells or sub-processes. Redirecting stdin from `/dev/null` (or piping output through `cat`) avoids the TTY check:
+Some versions of the `pac` CLI crash on macOS when probing terminal (TTY) capabilities in non-interactive shells or sub-processes. Redirecting stdin from `/dev/null` (or piping output through `cat`) avoids the check:
 
 ```bash
 pac solution export --path ./out/solution.zip --name ExampleCore --managed false < /dev/null
@@ -64,8 +64,8 @@ pac solution export --path ./out/solution.zip --name ExampleCore --managed false
 
 Two cross-platform `.NET` details that only show up once you run the same tooling on macOS, Linux CI and Windows:
 
-- **File lock error codes differ by OS.** When a file lock is held by another process, Windows raises sharing-violation HResults, whereas macOS (`errno 35`) and Linux (`errno 11`) surface `EAGAIN`/`EWOULDBLOCK` via `IOException.HResult`. If your CLI coordinates parallel runs with file locks, check both.
-- **Parallel builds over SMB shares.** If you ever build a repo mounted over a network share, parallel MSBuild workers hit file locks and stale embedded resources — pass `dotnet build -m:1` and do a clean rebuild when checking embedded assets.
+- **File lock error codes differ by OS.** When a file lock is held by another process, Windows raises sharing- or lock-violation `HResult` codes (`0x80070020` / `0x80070021`), whereas macOS (`errno 35`) and Linux (`errno 11`) surface `EAGAIN`/`EWOULDBLOCK`. If your CLI coordinates parallel runs with file locks, handle both.
+- **Parallel builds over network (SMB) shares.** If you ever build a repo mounted over a network share, parallel MSBuild workers hit file locks and stale embedded resources — pass `dotnet build -m:1` and do a clean rebuild when checking embedded assets.
 
 ## Managing multiple customer environments cleanly
 
@@ -87,7 +87,7 @@ ppwhere() {
 
 Being honest about the last 5% saves frustration:
 
-- **Vendor Windows-only designers** (legacy on-premises integration designers and older thick-client ERP tools).
+- **Vendor Windows-only designers** (legacy on-premises integration designers and older thick-client enterprise resource planning tools).
 - **The occasional XrmToolBox plugin** that does a one-off bulk admin job I haven't bothered scripting yet.
 - **Verifying Windows-specific behaviour** on desktop or MSI-installed tooling.
 

@@ -45,7 +45,7 @@ One extra line eliminated five turns immediately.
 
 Our PR check printed a helpful suggestion when a documentation note was missing: *"Add a short release note explaining the schema change."* It didn't say **where**.
 
-So the agent created a new markdown file, read it back, amended the commit, ran the PR check again, saw the same warning because it had picked the wrong filename, and started over. Naming the exact target path in the warning fixed it permanently.
+So the agent created a new Markdown file, read it back, amended the commit, ran the PR check again, saw the same warning because it had picked the wrong filename, and started over. Naming the exact target path in the warning fixed it permanently.
 
 ### 3. The expected warning that looked like an error
 
@@ -80,11 +80,11 @@ The nice part about designing CLI output for agents is that **it makes the tool 
 
 These are the rules I now follow in every `.NET` CLI command I write:
 
-1. **No interactive prompts when stdin isn't a TTY.** Interactive `[y/N]` confirmations hang headless loops until timeout. Detect `Console.IsInputRedirected`, fail fast with a clear flag hint (`Pass --yes to confirm non-interactively`), and never sit waiting on stdin.
-2. **Dual-mode output (`--json` + crisp text).** Pretty ANSI tables, spinners and progress bars waste tokens and break parsing. Support `--json` for structured consumers, and keep default plain-text output compact and grep-friendly.
+1. **No interactive prompts when stdin isn't a terminal (TTY).** Interactive `[y/N]` confirmations hang headless loops until timeout. Detect `Console.IsInputRedirected`, fail fast with a clear flag hint (`Pass --yes to confirm non-interactively`), and never sit waiting on stdin.
+2. **Dual-mode output (`--json` + crisp text).** Pretty ANSI-formatted tables, spinners and progress bars waste tokens and break parsing. Support `--json` for structured consumers, and keep default plain-text output compact and grep-friendly.
 3. **State what was created, skipped and untouched.** Silence is ambiguous. If a command skips a step because it's already up to date, print `skip` with the reason.
 4. **Every error gets a location and a next step.** File path, line number (or resource ID), why it failed, and the exact command to run once fixed.
-5. **Meaningful exit codes.** Don't return `0` when a dry run found blocking issues, and don't collapse "nothing changed", "validation failed" and "transient network error" into the same exit code `1`.
+5. **Meaningful exit codes.** Don't return `0` when a dry run finds blocking issues, and don't collapse "nothing changed", "validation failed" and "transient network error" into the same exit code `1`.
 
 Here's the JSON error shape I use across commands so both scripts and agents get deterministic structure without scraping prose:
 
