@@ -1,11 +1,11 @@
 ---
 title: "Seven things I check first in a Power Pages security review"
 description: "How I run a read-only Power Pages security audit from a downloaded portal snapshot, the seven misconfigurations that show up most often, and why a short ranked fix list beats a wall of findings."
-pubDate: 2026-12-02
+pubDate: 2026-11-18
 category: Deep Dive
 tags: [power-pages, security, dataverse, web-api]
 featured: true
-code: ART-06
+code: ART-05
 draft: false
 ---
 

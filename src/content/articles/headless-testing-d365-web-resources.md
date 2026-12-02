@@ -1,11 +1,11 @@
 ---
 title: "Testing Dynamics 365 web resources and PCF controls without deploying"
 description: "How to verify Dataverse HTML web resources and PCF bundles headlessly in Node with jsdom and a stubbed Xrm, the eval and cross-realm bugs to watch out for, and where local browser overrides take over."
-pubDate: 2026-12-02
+pubDate: 2026-10-08
 category: Deep Dive
 tags: [dynamics-365, testing, pcf, web-resources, javascript]
 featured: false
-code: ART-07
+code: ART-02
 draft: false
 ---
 

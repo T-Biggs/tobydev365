@@ -1,11 +1,11 @@
 ---
 title: "When a cloud flow says it's off, but it isn't"
 description: "A short note on a dead end: a production cloud flow listed as Off while it was running, a status dashboard that reported the same wrong answer, and why run history is a better signal than status."
-pubDate: 2026-12-01
+pubDate: 2026-10-22
 category: Field Note
 tags: [power-automate, dataverse, monitoring, cloud-flows]
 featured: false
-code: ART-05
+code: ART-03
 draft: false
 ---
 

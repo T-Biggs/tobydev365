@@ -1,11 +1,11 @@
 ---
 title: "Recent work: autumn 2026"
 description: "A closer look at what's been on my desk lately: a Sage 200 to Dynamics 365 sync, an AI agent delivery loop, a Power Pages security review, product licensing, monitoring and a few personal tools."
-pubDate: 2026-11-30
+pubDate: 2026-12-01
 category: Field Note
 tags: [dynamics-365, power-pages, integration, ai-agents, tooling]
 featured: false
-code: ART-01
+code: ART-07
 relatedBuild: atlas
 draft: false
 ---

@@ -1,11 +1,11 @@
 ---
 title: "Cutting AI agent runs from $3.65 to $0.38 per work item"
 description: "How I measured where an agent delivery loop for Dynamics 365 spent its money and time, and the changes that brought each work item down to cents and a few minutes."
-pubDate: 2026-11-30
+pubDate: 2026-11-26
 category: Deep Dive
 tags: [ai-agents, dynamics-365, tooling, cost, automation]
 featured: true
-code: ART-03
+code: ART-06
 relatedBuild: atlas
 draft: false
 ---

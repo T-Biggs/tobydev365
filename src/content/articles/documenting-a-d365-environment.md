@@ -1,11 +1,11 @@
 ---
 title: "Documenting an inherited Dynamics 365 environment automatically"
 description: "How I built a read-only tool that pulls only the custom parts out of a Dataverse environment and turns them into a searchable report, a data dictionary and a technical reference, and why separating custom from Microsoft is the hard part."
-pubDate: 2026-12-01
+pubDate: 2026-09-18
 category: Deep Dive
 tags: [dynamics-365, dataverse, documentation, tooling, web-api, dotnet]
 featured: false
-code: ART-04
+code: ART-01
 draft: false
 ---
 
