@@ -63,7 +63,24 @@ Staging earned its place for a few reasons:
 
 - **It stores the Dynamics 365 record IDs.** Once a row has been created, every later update goes straight to the right record. No searching, which is both faster and removes a whole class of "found two matches" problems.
 - **It's restartable per row.** If a run dies halfway through, the next one carries on from where it stopped.
-- **It can tell what's actually changed.** Each staged row carries a hash of its source values, so a row is only marked as changed when something that matters is different.
+- **It can tell what's actually changed.** Each staged row carries a hash of its mapped source values (`HASHBYTES('SHA2_256', ...)`), so a row is only queued for Dynamics 365 when something that matters is different — not every time a nightly full extract re-reads an unchanged record:
+
+```sql
+-- Compute a deterministic hash over only the columns mapped to Dynamics 365
+SELECT
+    src.SourceKey,
+    HASHBYTES(
+        'SHA2_256',
+        CONCAT_WS('|',
+            COALESCE(src.AccountCode, ''),
+            COALESCE(src.AccountName, ''),
+            COALESCE(CONVERT(varchar(32), src.Balance), ''),
+            COALESCE(CONVERT(varchar(32), src.CreditLimit), '')
+        )
+    ) AS RowHash
+FROM staging.vSage_CompanyA_Customer AS src;
+```
+
 - **Errors stay on-site and queryable.** More on that below.
 - **It matched the customer's existing pattern.** Their other integrations already worked this way, so it was familiar to the people who'd support it.
 
@@ -93,7 +110,43 @@ The first version ran the whole chain once an hour. When I looked at the timings
 - **Every five minutes**, one query looks at the newest last-modified timestamp across six tables: customer accounts, orders and order lines, invoices and invoice lines, and the customer ledger (so payments count as a change too).
 - If nothing has moved, the run ends in about **a second**.
 - If something has, the extract runs from a stored **watermark minus ten minutes** of overlap, and only those rows go on to Dynamics 365.
-- An **application lock** means a run that starts while another is still going reports "busy" and stops, and the schedule is set not to overlap anyway.
+- An **application lock** (`sp_getapplock`) means a run that starts while another is still going reports "busy" and exits cleanly, and the schedule is set not to overlap anyway:
+
+```sql
+DECLARE @lockResult int;
+EXEC @lockResult = sp_getapplock
+    @Resource    = 'Sync_SageToD365_Run',
+    @LockMode    = 'Exclusive',
+    @LockOwner   = 'Session',
+    @LockTimeout = 0;
+
+IF @lockResult < 0
+BEGIN
+    SELECT 'busy' AS RunStatus;
+    RETURN;
+END
+
+-- Cheap change check across the read-only NOLOCK views
+DECLARE @maxUpdated datetime2, @lastWatermark datetime2;
+SELECT @lastWatermark = LastWatermark FROM staging.SyncState WHERE JobName = 'Incremental';
+
+SELECT @maxUpdated = MAX(UpdatedAt) FROM (
+    SELECT MAX(DateTimeUpdated) AS UpdatedAt FROM staging.vSage_Customers
+    UNION ALL SELECT MAX(DateTimeUpdated) FROM staging.vSage_Orders
+    UNION ALL SELECT MAX(DateTimeUpdated) FROM staging.vSage_Invoices
+    UNION ALL SELECT MAX(DateTimeUpdated) FROM staging.vSage_Ledger
+) AS t;
+
+IF @maxUpdated <= @lastWatermark
+BEGIN
+    SELECT 'idle' AS RunStatus;
+    RETURN;
+END
+
+-- Extract window starts 10 minutes before the stored watermark to cover overlap
+DECLARE @windowStart datetime2 = DATEADD(MINUTE, -10, @lastWatermark);
+```
+
 - A **full extract** runs nightly, on the first run after 2am.
 - A **watchdog view** flags the sync as late if there's been no change check for 30 minutes, or no full extract for 26 hours.
 

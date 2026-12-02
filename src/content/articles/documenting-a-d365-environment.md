@@ -98,10 +98,26 @@ The Web API has a few habits that aren't obvious until you're pulling a whole en
 - **Relationships need type casts.** `RelationshipDefinitions` only returns the one-to-many or many-to-many details if you cast to the derived type.
 - **Role privileges come from a function**, `RetrieveRolePrivilegesRole`, not from a table you can query.
 - **Component layers must be filtered.** `msdyn_componentlayers` refuses a query unless you give it both a component ID (`msdyn_componentid`) and a component type name (`msdyn_solutioncomponentname`).
-- **Not every lookup is a lookup.** On `appmodulecomponents`, the object ID is a plain GUID column, and asking for it as a lookup returns a 400.
-- **Ask only for the annotations you need.** Requesting all annotations inflates every payload; formatted values and lookup table names are enough.
+- **Not every lookup is a lookup.** On `appmodulecomponents`, the object ID is a plain GUID column (`objectid`), and asking for `_objectid_value` returns a 400.
+- **Ask only for the annotations you need.** Requesting `*` inflates every payload; formatted values and lookup table names are enough.
 
-The client retries on throttling and server errors, honouring `Retry-After` where it's given, and records failures per item rather than stopping the whole run.
+Here are the exact request shapes that save the most guesswork:
+
+```http
+# Only the two annotations you actually need
+Prefer: odata.include-annotations="OData.Community.Display.V1.FormattedValue,Microsoft.Dynamics.CRM.lookuplogicalname"
+
+# 1:N relationships require a derived-type cast
+GET /api/data/v9.2/EntityDefinitions(LogicalName='example_item')/OneToManyRelationships?$select=SchemaName,ReferencedEntity,ReferencingEntity,ReferencingAttribute
+
+# Role privileges come from a function, not a queryable entity set
+GET /api/data/v9.2/RetrieveRolePrivilegesRole(RoleId=<role-guid>)
+
+# Component layers require BOTH msdyn_componentid and msdyn_solutioncomponentname
+GET /api/data/v9.2/msdyn_componentlayers?$filter=msdyn_componentid eq <component-guid> and msdyn_solutioncomponentname eq 'Workflow'&$orderby=msdyn_order asc
+```
+
+The client retries on throttling (`429`) and server errors (`500`/`502`/`503`/`504`), honouring `Retry-After` where it's given (or exponential backoff capped at 30 seconds), and records failures per item in the run manifest rather than stopping the whole run.
 
 ## From raw data to documents
 
@@ -122,9 +138,18 @@ That question, "why are there active layers on this?", came up after a real depl
 
 The documents are built in two passes, and keeping them separate is the most important design choice in the whole tool.
 
-The first pass writes **only facts**, straight from the data: names, types, columns, steps, privileges. Wherever a human-friendly explanation would help, it leaves a clearly marked placeholder.
+The first pass writes **only facts**, straight from the data: names, types, columns, steps, privileges. Wherever a human-friendly explanation would help, it leaves a clearly marked placeholder:
 
-The second pass is optional. It sends each placeholder to an AI model, along with the evidence for it: the generated page, the raw workflow definition, the decompiled plug-in source, or the overall manifest. The instructions are strict: one to three factual sentences, never invent behaviour, and quote logical names exactly. If the model refuses or runs out of room, the placeholder stays as it was rather than being filled with something half-finished.
+```markdown
+## `example_ValidateOrder` (PreOperation · Update · Synchronous)
+
+- **Filtering attributes:** `example_status`, `example_totalamount`
+- **Execution order:** 10
+
+<!-- NARRATIVE:plugin:example_ValidateOrder -->
+```
+
+The second pass is optional. It sends each empty placeholder to an AI model, along with the evidence for it: the generated page, the raw workflow definition, the decompiled plug-in source, or the overall manifest. The instructions are strict: one to three factual sentences, never invent behaviour, and quote logical names exactly. If the model refuses or runs out of room, the placeholder stays as it was rather than being filled with something half-finished.
 
 Filled-in explanations are kept when the documents are regenerated, so re-running the extract doesn't throw that work away, and only empty placeholders are ever sent. The result reads well, but every statement in it can be traced back to something in the environment.
 

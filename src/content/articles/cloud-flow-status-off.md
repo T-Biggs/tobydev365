@@ -19,7 +19,7 @@ That's an awkward conversation to have. Nobody wants to tell a customer "it depe
 
 ## The plan: just read it from Dataverse
 
-Solution-aware cloud flows are stored in Dataverse as rows in the `workflow` table, with `category` set to 5. Their state is the usual `statecode`:
+Solution-aware cloud flows are stored in Dataverse as rows in the `workflow` table, with `category` set to `5` (modern flow) and `type` set to `1` (definition). Their state is the usual `statecode`:
 
 | `statecode` | Meaning |
 |---|---|
@@ -27,7 +27,14 @@ Solution-aware cloud flows are stored in Dataverse as rows in the `workflow` tab
 | 1 | Activated (on) |
 | 2 | Suspended |
 
-So my plan was simple: build a small HTML web resource inside the app that reads every flow's `statecode` straight from Dataverse, and shows the true status of each one in a single list. No Power Automate portal needed, and no confusion between screens.
+Querying every solution-aware cloud flow through the Web API takes one `GET`:
+
+```http
+GET /api/data/v9.2/workflows?$select=workflowid,name,statecode,statuscode,modifiedon&$filter=category eq 5 and type eq 1&$orderby=name asc
+Prefer: odata.include-annotations="OData.Community.Display.V1.FormattedValue"
+```
+
+So my plan was simple: build a small HTML web resource inside the app that runs that query, reads every flow's `statecode` straight from Dataverse, and shows the true status of each one in a single list. No Power Automate portal needed, and no confusion between screens.
 
 ## Why it didn't work
 
@@ -43,28 +50,45 @@ I've raised it with Microsoft support, and the ticket is still open.
 
 The question the customer actually cares about isn't "what does the status say?" It's "is this flow doing its job?" For that, run history is a far better answer than status.
 
-Solution-aware cloud flows can record their runs in Dataverse, in the **FlowRun** table. Each row holds the start and end time, the duration, the status (**Success**, **Failed** or **Cancelled**), the trigger type, any error code and message, and the ID of the flow it belongs to. That's enough to answer:
+Solution-aware cloud flows can record their runs in Dataverse, in the **FlowRun** (`flowrun`) table. Each row holds the start and end time, the duration, the status (**Success**, **Failed** or **Cancelled**), the trigger type, any error code and message, and the lookup to the flow it belongs to (`_workflowid_value`). That's enough to answer:
 
 - When did this flow last run?
 - Did it succeed?
 - Is it failing repeatedly, and with what error?
 
+Fetching the recent runs for one flow looks like this:
+
+```http
+GET /api/data/v9.2/flowruns?$select=flowrunid,status,starttime,endtime,duration,triggertype,errorcode,errormessage&$filter=_workflowid_value eq <workflow-guid>&$orderby=starttime desc&$top=20
+```
+
+Or, to find every recent failure across the whole environment in one query:
+
+```http
+GET /api/data/v9.2/flowruns?$select=_workflowid_value,status,starttime,errorcode,errormessage&$filter=status eq 'Failed' and starttime ge 2026-10-21T00:00:00Z&$orderby=starttime desc
+```
+
 A flow that ran successfully ten minutes ago is on, whatever its status column says. A flow that's "on" but hasn't run in a week, when it normally runs hourly, is a problem, whatever its status says.
 
-That's the next version of the dashboard: last run, last result and recent failures per flow, with status shown alongside rather than trusted on its own.
+That's the next version of the dashboard: last run, last result and recent failures per flow, with `statecode` shown alongside rather than trusted on its own.
 
 ### Things to know about FlowRun before relying on it
 
 Run history in Dataverse comes with a few conditions, all from Microsoft's documentation:
 
 - **Solution flows only.** Flows outside a solution don't write their runs to Dataverse.
-- **Kept for 28 days by default.** Retention is set per environment, and can be shortened or turned off altogether. If ingestion is off, the table is simply empty.
-- **The flow owner needs read access to FlowRun.** If the primary owner can't read the table, their runs aren't stored.
-- **It isn't lossless.** The feed into Dataverse isn't transactional, so a few runs can go missing. A separate **FlowEvent** table signals some known gaps, but not all of them. The run history in the flow's own details page is the complete record.
-- **Reading it counts against request limits**, even though writing it doesn't.
-- **Don't trigger a flow on FlowRun.** Every flow run writes a row, so a flow triggered by new FlowRun rows will loop forever.
+- **Kept for 28 days by default.** Retention is set per environment (via the environment's `FlowRun` time-to-live setting) and can be shortened or turned off altogether. If ingestion is off, the table is simply empty.
+- **The flow owner needs read access to FlowRun.** If the primary owner can't read the table, their runs aren't stored — easy to miss when flows are owned by a locked-down service account or application user.
+- **It isn't lossless.** The feed into Dataverse isn't transactional, so a few runs can go missing under load. A separate **FlowEvent** (`flowevent`) table signals some known gaps, but not all of them. The run history in the flow's own details page is the complete record.
+- **Reading it counts against request limits**, even though writing it doesn't. Poll it on a sensible schedule with `$select` and a date filter rather than scanning the whole table.
+- **Don't trigger a flow on FlowRun.** Every flow run writes a row, so a flow triggered by new `flowrun` rows will loop forever.
 
-So it's a much better signal than status, but not a perfect one. For anything critical, I'd also have the flow itself report in, for example by writing a heartbeat row or sending an alert when it fails, so the check doesn't depend on a single feed.
+So it's a much better signal than status, but not a perfect one. For anything business-critical, I combine it with an explicit **heartbeat** from the flow itself:
+
+1. Wrap the flow's main body in a `Scope` block, with a parallel failure branch (`Configure run after` set to *has failed* or *has timed out*) that logs the error and sends an alert.
+2. On scheduled flows, update a single "last succeeded" timestamp row (or log entry) at the end of a clean run, and alert if that timestamp goes stale past the expected cadence.
+
+That way you're alerted on silent stops *and* failures, without betting everything on a single platform status column.
 
 ## Takeaways
 

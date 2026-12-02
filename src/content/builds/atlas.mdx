@@ -95,6 +95,30 @@ Under the hood, a step is just a row in the `sdkmessageprocessingstep` table, wi
 - Removed steps are **pruned**, and in the right order: steps go first, then the class. (An earlier version did it the other way round, and the clean-up failed because Dataverse won't remove a class that still has steps pointing at it.)
 - Because the registration is written down, it's easy to review the things that are easy to miss in a dialog: **filtering attributes** on every Update step, and an execution order set on purpose rather than left at the default.
 
+A typical step declaration sits alongside the plug-in project and reviews cleanly in any PR:
+
+```yaml
+assembly: Example.Plugins
+solution: ExampleCore
+steps:
+  - type: Example.Plugins.ValidateBudgetPlugin
+    message: Update
+    entity: example_project
+    stage: PreOperation
+    mode: Synchronous
+    rank: 10
+    filteringAttributes:
+      - example_budget
+      - example_spent
+    images:
+      - name: PreImage
+        alias: PreImage
+        type: PreImage
+        attributes:
+          - example_budget
+          - example_spent
+```
+
 It runs the same on macOS, Windows or a pipeline agent, and every step change shows up as a diff in the PR.
 
 ## Safety rules
@@ -121,7 +145,17 @@ The first version had Dataverse assumptions baked in everywhere — around 190 s
 
 ### Design choices I'm happiest with
 
-- **Apply matches the reviewed plan.** `plan` writes a plan file tied to a specific environment and its last-known state. `apply` takes that file and its SHA-256 hash, re-checks the environment while holding the lock, and refuses if the plan was re-pointed, is stale, or overlaps another target.
+- **Apply matches the reviewed plan.** `plan` writes a plan file tied to a specific environment and its last-known state. `apply` takes that file and its SHA-256 hash, re-checks the environment while holding the lock, and refuses if the plan was re-pointed, is stale, or overlaps another target:
+
+```bash
+# 1. Inspect and write a deterministic plan file (read-only)
+atlas plan --env dev --out .plans/item-104.plan.json
+# → Plan written: .plans/item-104.plan.json (sha256:9f4c...b21a)
+
+# 2. Apply ONLY that exact reviewed plan under the per-environment OS lock
+atlas apply --plan .plans/item-104.plan.json --hash sha256:9f4c...b21a
+```
+
 - **One writer per environment.** An OS-level file lock keyed by environment stops two agents, or me and an agent, from writing to the same place at once — across processes, not just threads.
 - **Ordered lanes.** Plans run in a fixed order — code, metadata, steps, then deletes in reverse — and updates only carry what the intent file actually states, so they can't undo someone's hand edits.
 - **Strict config validation.** Every unknown key is reported up front, all at once. I added this after an earlier version silently ignored two config properties and deployed a ribbon button that stayed visible everywhere.

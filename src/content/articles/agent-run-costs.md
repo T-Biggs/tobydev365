@@ -27,7 +27,25 @@ All of it runs against throwaway test backlogs, such as asset maintenance, equip
 
 ## Measure first
 
-The first thing I did was stop guessing. Every run now records its cost and timings, step by step, into a small self-hosted log (one JSON line per run, stored in Postgres and shown in Grafana). Breaking the $3.65 down showed this:
+The first thing I did was stop guessing. Every run now records its cost and timings, step by step, into a small self-hosted log (one JSON line per run, stored in Postgres and shown in Grafana):
+
+```json
+{
+  "workItem": "104",
+  "step": "build-after-approval",
+  "model": "mid-tier",
+  "turns": 14,
+  "inputTokens": 182400,
+  "cachedTokens": 149200,
+  "outputTokens": 3120,
+  "costUsd": 0.28,
+  "modelMs": 31400,
+  "toolMs": 96800,
+  "outcome": "ok"
+}
+```
+
+Breaking the $3.65 down showed this:
 
 | Step | Cost | Notes |
 |---|---|---|
@@ -75,7 +93,28 @@ The build-after-approval step went from 44 turns to 14, and from $2.29 to $0.50.
 
 The second round moved work out of the agent and into the CLI:
 
-- **Refine drafts the change file.** The structured part of the work is decided once, up front, in a format a tool can check.
+- **Refine drafts the change file.** The structured part of the work is decided once, up front, in a small YAML format a tool can validate and apply deterministically:
+
+```yaml
+workItem: "104"
+tables:
+  - logicalName: demo_asset
+    columns:
+      - logicalName: demo_nextservicedate
+        displayName: "Next Service Date"
+        type: dateOnly
+      - logicalName: demo_status
+        displayName: "Asset Status"
+        type: choice
+        options:
+          - { label: "In Service", value: 100000000 }
+          - { label: "Due Maintenance", value: 100000001 }
+          - { label: "Retired", value: 100000002 }
+    forms:
+      - name: "Information"
+        addFields: [demo_nextservicedate, demo_status]
+```
+
 - **A read-only `change check`** validates the file before anything touches dev.
 - **`change apply --finish`** applies the change, syncs the solution and bumps the version in one command, replacing a dozen agent calls with one.
 - **Smallest model for refine and review.** This was the change I was most nervous about. It was around ten times cheaper and still found **28 of the 30 planted bugs**: 10 of 10 in the solution, 10 of 11 in plug-ins and 8 of 9 in PCF.
@@ -133,7 +172,18 @@ The most useful lesson from all of this was where wasted calls really come from.
 - **An expected warning that looked like an error.** A dry run warned that a new plug-in class "isn't in the package", which is true until you build, so the agent ran an extra build to make the warning go away.
 - **An error with no location.** When two parallel items both appended to the same registration file, a merge left conflict markers, and the YAML error didn't name the file. The agent spent about twelve calls digging through git to find it.
 
-None of these needed a better prompt. Each one needed the tool to say what it had done, or exactly what to do next. After those fixes, plug-in planning went from **24 turns to 13**, and the heaviest plug-in builds from around 30 calls to about 10. Refine is now two tool calls plus the reply.
+None of these needed a better prompt. Each one needed the tool to say what it had done, or exactly what to do next:
+
+```text
+# Before: vague error → agent spends ~12 turns running git status/diff/grep
+Error: YAML parse error at line 42: unexpected token '<<<<<<<'
+
+# After: exact path + explicit remediation → resolved in 1 turn
+Error: Merge conflict markers found in plugins/steps.yaml (line 42).
+Next:  Resolve the conflict markers in plugins/steps.yaml, then re-run `change check`.
+```
+
+After those fixes, plug-in planning went from **24 turns to 13**, and the heaviest plug-in builds from around 30 calls to about 10. Refine is now two tool calls plus the reply.
 
 It changed how I write CLI output in general. I now ask of every message: if an agent reads only this, does it know the next step without guessing?
 

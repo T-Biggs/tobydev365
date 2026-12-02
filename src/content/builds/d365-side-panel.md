@@ -31,16 +31,52 @@ Running in Chrome's `MAIN` world solves two problems at once:
 1. **It can reach `Xrm`.** Content scripts in the isolated world can't see the Dynamics client API.
 2. **Zero auth code.** Every Dataverse Web API `fetch` executes inside the page itself, reusing the signed-in user's existing session cookies. The extension never asks for, handles or stores a token.
 
-A small version stamp lives on the injected bridge object. Whenever the panel sees a mismatch (for example after reloading the extension during development), it re-injects automatically.
+A small version stamp lives on the injected bridge object. Whenever the panel sees a mismatch (for example after reloading the extension during development), it re-injects automatically:
+
+```js
+const BRIDGE_VERSION = '0.3.0';
+
+async function ensureBridge(tabId) {
+  const [{ result: current }] = await chrome.scripting.executeScript({
+    target: { tabId },
+    world: 'MAIN',
+    func: () => window.__d365Bridge?.version ?? null,
+  });
+
+  if (current !== BRIDGE_VERSION) {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      files: ['src/page/core.js', 'src/page/form.js', 'src/page/data.js'],
+    });
+  }
+}
+```
 
 ## What it does
 
 Four tabs cover most of what I reach for during a week:
 
-- **Form:** toggle logical names, unlock read-only fields, reveal hidden fields/sections, highlight dirty fields, copy record/table IDs, clone or fill test data, jump to the form editor, open records by GUID, and launch Microsoft's documented URL debug flags (`DisableFormHandlers`, `DisableFormLibraries`, `ribbondebug=true`, `monitor=true`, `navbar=off`).
+- **Form:** toggle logical names, unlock read-only fields, reveal hidden fields/sections, highlight dirty fields, copy record/table IDs, clone or fill test data, jump to the form editor, open records by GUID, and launch Microsoft's documented URL debug flags.
 - **Record:** inspect raw values, formatted values, columns, choices, audit history and table processes for the open record, plus a Web API viewer content script.
 - **Query & Build:** run FetchXML and Dataverse Web API `GET` queries with full paging, saved views, query history, CSV download, impersonation (`run-as`), and a builder that turns a query into ready-to-paste Web API, FetchXML, `Xrm.WebApi`, `fetch`, C#, Power Automate, REST Client or Postman snippets.
 - **Environment:** org details, version, current user, direct security roles, teams, solutions, metadata browser, solution layers and quick links to the maker and admin portals (driven by `bapEnvironmentId` from the global context).
+
+### Useful Dynamics 365 URL debug flags
+
+Having these one click away in the Form tab saves constantly hunting through docs when troubleshooting a misbehaving form:
+
+| URL parameter | What it does |
+|---|---|
+| `&flags=DisableFormHandlers=true` | Skips custom form script handlers on load |
+| `&flags=DisableFormHandlers=businessrule` | Disables client-side business rules on the form |
+| `&flags=DisableFormLibraries=true` | Stops custom form libraries from loading |
+| `&flags=DisableWebResourceControls=true` | Suppresses embedded web resource controls |
+| `&flags=DisableFormCommandbar=true` | Disables custom command bar logic |
+| `&flags=DisableBusinessProcessFlow=true` | Hides the BPF while isolating form issues |
+| `&ribbondebug=true` | Opens Command Checker on the command bar |
+| `&monitor=true` | Enables live Monitor telemetry on the session |
+| `&navbar=off` | Hides the top navigation bar |
 
 ## Safety guards
 
@@ -57,8 +93,34 @@ A few Chrome MV3 and Dataverse Web API details that took real digging:
 
 - **Side-panel clicks don't grant `activeTab`.** Unlike clicking a toolbar action icon, clicking buttons inside an open side panel doesn't satisfy Chrome's `activeTab` permission. The extension declares `tabs` plus explicit Dynamics host permissions (`*.dynamics.com`, `*.dynamics.us`) instead.
 - **`Xrm.Page` is deprecated for form scripts, but unavoidable for external tools.** Form scripts receive `executionContext`, whereas an outside browser tool inspecting an already-open form has no event callback to hook into — `Xrm.Page` is still the only handle available.
-- **FetchXML paging cookies need double URL-decoding.** Take the `pagingcookie` attribute out of `@Microsoft.Dynamics.CRM.fetchxmlpagingcookie`, decode it twice, and pass it back as `paging-cookie` — and skip paging altogether when `top` is set.
-- **Clearing lookups uses `$ref`, not `null`.** Setting a lookup uses `navProperty@odata.bind` (using the navigation property name from `ManyToOneRelationships`), while clearing one sends `DELETE .../<navProperty>/$ref`.
+- **FetchXML paging cookies need double URL-decoding.** Take the `pagingcookie` attribute out of `@Microsoft.Dynamics.CRM.fetchxmlpagingcookie`, decode it twice, and pass it back as `paging-cookie` — and skip paging altogether when `top` is set:
+
+```js
+function extractPagingCookie(rawCookieXml) {
+  const match = rawCookieXml?.match(/pagingcookie="([^"]+)"/);
+  if (!match) return null;
+  // Dataverse encodes the inner cookie twice
+  return decodeURIComponent(decodeURIComponent(match[1]));
+}
+```
+
+- **Clearing lookups uses `$ref`, not `null`.** Setting a lookup uses `navProperty@odata.bind` (using the navigation property name from `ManyToOneRelationships`), while clearing one sends `DELETE .../<navProperty>/$ref`, and every update adds `If-Match: *` so a mistyped GUID never creates a stray record:
+
+```http
+# Update scalar fields + bind a lookup (fails with 404 if the row doesn't exist)
+PATCH /api/data/v9.2/accounts(<guid>)
+If-Match: *
+Content-Type: application/json
+
+{
+  "name": "Updated Account Name",
+  "primarycontactid@odata.bind": "/contacts(<contact-guid>)"
+}
+
+# Clear a lookup cleanly
+DELETE /api/data/v9.2/accounts(<guid>)/primarycontactid/$ref
+```
+
 - **Bypassing custom logic doesn't stop cloud flows.** Sending `MSCRM.BypassBusinessLogicExecution: CustomSync,CustomAsync` skips custom plug-ins (provided the user holds `prvBypassCustomBusinessLogic`), but Power Automate flows still trigger.
 - **`RetrieveRecordChangeHistory` omits who and when.** For a useful audit timeline, reading the `audits` table and parsing its `changedata` JSON gives the full picture.
 - **Testing without a live org.** The extension has a `jsdom` test suite with a routed fake `fetch` and a stubbed `chrome.scripting.executeScript` that evaluates the injected function inside the jsdom window — fast enough to run on every edit without touching a Dataverse environment.

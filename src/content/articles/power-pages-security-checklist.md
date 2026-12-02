@@ -13,6 +13,20 @@ Most Power Pages security issues aren't exotic platform bugs. They're configurat
 
 When I'm asked to review an existing portal, I start strictly read-only. Download the site metadata with `pac pages download`, open the folder locally, and read the YAML, Liquid, JavaScript and site settings as code. Everything is searchable, nothing touches production, and you see what's actually deployed rather than what someone remembers configuring.
 
+```bash
+pac pages download --path ./portal-snapshot --webSiteId <website-guid> --modelVersion 2
+```
+
+Once it's on disk, a few quick greps surface most of the high-risk settings in seconds before you even start reading templates:
+
+```bash
+# Secrets, Web API settings, OIDC flags and framing/CORS headers
+grep -rniE "ClientSecret|WebhookSecret|Webapi/|ValidateIssuer|ValidateAudience|frame-ancestors|Allow-Origin" ./portal-snapshot/sitesetting.yml
+
+# Liquid queries pulling directly from query strings
+grep -rniE "request\.params|\|\s*liquid" ./portal-snapshot/web-templates/ ./portal-snapshot/web-pages/
+```
+
 These are the seven things I check first.
 
 ## 1. Plain-text secrets sitting in site settings
@@ -31,12 +45,14 @@ The trap that catches people out is assuming a Key Vault flag protects everythin
 
 Table permissions control which Dataverse records a portal user can reach, and the scopes (`Global`, `Account`, `Contact`, `Parent`, `Self`) are additive. A portal grants the **union** of every active permission attached to a user's web roles.
 
-A classic mistake looks like this:
+A classic mistake looks like this when you lay every permission for the same table side by side:
 
-- Someone sets up a tidy **Contact-scoped** permission so signed-in users can read and update their own registrations or cases.
-- An older **Global-scoped** read permission on the same table is still attached to the `Authenticated Users` web role (or worse, `Anonymous Users`).
+| Permission | Table | Scope | Rights | Web roles | Risk |
+|---|---|---|---|---|---|
+| My Registrations | `example_registration` | Contact | Read, Write, Create | Authenticated Users | Intended: own rows only |
+| All Registrations (legacy) | `example_registration` | **Global** | Read | **Authenticated Users** | Quietly exposes every user's rows |
 
-The Contact-scoped rule looks safe in isolation, but the Global rule sitting beside it quietly lets any signed-in user read everyone else's rows through lists, Liquid queries or the Web API.
+The Contact-scoped rule looks safe in isolation, but the Global rule sitting beside it lets any signed-in user read everyone else's rows through lists, Liquid queries or the Web API.
 
 When I audit permissions, I build one flat table of every active permission across the site: **table, scope, rights, web roles**. Looking at every row for the same table side by side makes overlaps obvious in minutes. Check for orphaned permissions with no web roles too, and confirm which web roles are auto-assigned (`Authenticated Users`, `Anonymous Users`) versus manually granted.
 
@@ -47,6 +63,18 @@ The Power Pages Web API is controlled by site settings (`Webapi/<table-name>/ena
 - **Wildcards (`*`) in `fields`.** Putting `*` exposes every column on the table, including internal flags, pricing columns or notes you never meant to send to the browser. Microsoft has deprecated `*` on anonymous system tables (returning error `90040122`), but custom tables and authenticated endpoints still need explicit column lists.
 - **Leftover settings after turning an endpoint off.** Even when `enabled` is `false`, check whether sensitive column names are still listed in `fields` — if someone flips `enabled` back to `true` during troubleshooting, those columns go live immediately.
 
+Compare what you want in `sitesetting.yml`:
+
+```yaml
+# Avoid: exposes every column on the table
+Webapi/example_registration/enabled: "true"
+Webapi/example_registration/fields: "*"
+
+# Better: explicit allow-list of the exact columns the UI reads
+Webapi/example_registration/enabled: "true"
+Webapi/example_registration/fields: "example_registrationid,example_status,createdon"
+```
+
 List every `Webapi/*` site setting alongside the table permissions for that table. An endpoint is only as tight as the looser of the two.
 
 ## 4. CORS and framing headers that cancel out your defences
@@ -56,7 +84,15 @@ Portal response headers are also configured via site settings, and two combinati
 - **Wildcard CORS with credentials.** Setting `Access-Control-Allow-Origin` to `*` alongside `Allow-Credentials: true` and wildcard allowed headers is far too broad. Restrict origins to the exact host names that actually need to call the portal.
 - **`frame-ancestors *` in CSP overriding `X-Frame-Options`.** Many sites set `X-Frame-Options: SAMEORIGIN` to block clickjacking, and also have a loose `Content-Security-Policy` with `frame-ancestors *`. In modern browsers, CSP `frame-ancestors` takes precedence over `X-Frame-Options`, so any site on the internet can still embed the portal in an iframe.
 
-The same applies to `connect-src *` and `form-action *` in the CSP: tighten them to the domains the portal genuinely talks to.
+```text
+# Loose (overrides X-Frame-Options: SAMEORIGIN)
+Content-Security-Policy: frame-ancestors *; connect-src *; form-action *;
+
+# Tightened to the exact hosts that legitimately embed or receive requests
+Content-Security-Policy: frame-ancestors 'self' https://www.example.com; connect-src 'self' https://api.example.com; form-action 'self';
+```
+
+Verify the actual headers returned by the live portal with `curl -sI https://<portal-host>/` rather than assuming the site settings took effect (caching and duplicate setting rows can both mask changes).
 
 ## 5. OpenID Connect validation flags and brute-force limits
 
@@ -71,8 +107,18 @@ If the portal uses an external OpenID Connect identity provider, inspect every `
 Whenever a portal handles bookings, pricing, eligibility or approvals, inspect the custom JavaScript and Liquid templates carefully:
 
 - **Business rules that only live in JavaScript.** Hiding a button, forcing an "invoice only" path or checking rate eligibility in browser JS is a UX convenience, not a security control. Anyone can edit the request in DevTools; enforce those rules on the server (plug-ins, Azure Functions or server-side validation).
-- **Query string values interpolated straight into FetchXML.** Watch for Liquid templates that pull `request.params['...']` and drop it straight into a `{% fetchxml %}` filter without escaping XML characters.
-- **Unescaped output and `| liquid`.** Rendering user-supplied values or search strings with raw concatenation or the `| liquid` filter opens up XSS or template-injection paths, even on pages you forgot were still reachable.
+- **Query string values interpolated straight into FetchXML.** Watch for Liquid templates that pull `request.params['...']` and drop it straight into a `{% fetchxml %}` filter without escaping XML characters:
+
+```liquid
+{# Fragile: raw query parameter dropped straight into FetchXML #}
+<condition attribute="example_code" operator="eq" value="{{ request.params['code'] }}" />
+
+{# Safer: escape XML characters (and validate expected format first) #}
+{% assign safe_code = request.params['code'] | default: '' | strip | xml_escape %}
+<condition attribute="example_code" operator="eq" value="{{ safe_code }}" />
+```
+
+- **Unescaped output and `| liquid`.** Rendering user-supplied values or search strings with raw concatenation or the `| liquid` filter opens up XSS or template-injection paths, even on pages you forgot were still reachable. Use `| escape` when outputting untrusted text into HTML.
 
 ## 7. Leftover pages, duplicate settings and dead templates
 
