@@ -79,6 +79,34 @@ Reading a business rule's raw definition gives you lines like `If example_status
 
 With all of that wired in, a full read-only discovery of a ~4,200-component environment produces a 6.7 MB estate in under two minutes, and `atlas report --for dev` renders Markdown, HTML, 11 CSV appendices, an interactive system map and an 800+ page A4 PDF in **3.5 seconds** (0.4 seconds without the PDF).
 
+## Counting what's actually used (without reading data)
+
+Knowing what exists in an inherited org is only half the story. The other half is knowing what nobody touches anymore — so dead tables, empty columns, hidden views and dormant flows get priced as **removal**, not ongoing maintenance.
+
+Discovery now collects four usage signals for customer-owned components while keeping the **"counts, never customer data"** rule intact:
+
+```http
+# 1. Table row counts (platform snapshot, 50 tables per GET)
+GET /api/data/v9.2/RetrieveTotalRecordCount(EntityNames=['example_workorder','example_asset'])
+
+# 2. Rows added in the 90 days before the run's ReadAt timestamp (capped at 5,000)
+GET /api/data/v9.2/example_workorders?$select=example_workorderid&$filter=createdon ge 2026-09-04T00:00:00Z&$count=true&$top=1
+
+# 3. Does ANY row populate a custom column? Selects only the primary ID — never the value
+GET /api/data/v9.2/example_workorders?$select=example_workorderid&$filter=example_legacycode ne null&$top=1
+
+# 4. Last recorded cloud flow run (within Dataverse's retention window)
+GET /api/data/v9.2/flowruns?$select=_workflow_value,starttime,status&$filter=_workflow_value eq <flow-guid>&$orderby=starttime desc&$top=1
+```
+
+A few small choices keep it safe and repeatable:
+
+- **Zero field values leave Dataverse.** Every row probe selects only the table's primary key (`<entity>id`), and a unit test asserts that every recorded usage URL in the raw cache carries no other column. Computed, file, image and long-text columns are skipped by choice.
+- **Anchored to `ReadAt`.** The 90-day cutoff is calculated from the run's recorded timestamp rather than `DateTime.UtcNow`, so offline `--from` rebuilds ask the exact same questions and stay deterministic.
+- **Zero-cost view checks.** Views that no model-driven app displays are derived purely from the discovered app metadata, with no extra API calls.
+
+On a live dev environment, the usage pass adds **434 GET requests and 36 seconds** (and can be turned off with `usage: false`). The results appear in a **"What's used"** section in the Dev and Functional Consultant documents alongside `csv/usage.csv` — deliberately omitted from the Customer document so the consultant decides what to raise.
+
 ## Slicing an inherited org from an app
 
 You rarely inherit an entire Dynamics 365 tenant in one go. More often, someone asks: *"What are we actually taking on if we pick up the Work Orders app?"*
@@ -163,4 +191,4 @@ The verdict was straightforward: **don't build a Sage 200 discoverer** — almos
 
 ## Where it stands
 
-The full `atlas-next` suite now sits at **2,005 offline tests** (Release build, warnings as errors) covering the delivery loop, live model-driven app checks, read-only tools, Dataverse discovery, SharePoint discovery, app slicing and all three report audiences. The remaining pieces before calling the takeover workflow finished are a live run of the SharePoint provider against a real test site (currently verified on documented response fixtures) and running the Customer document past someone outside Dynamics 365 to test whether the plain-English rules genuinely hold up.
+The full `atlas-next` suite now sits at **2,000+ offline tests** (Release build, warnings as errors) covering the delivery loop, live model-driven app checks, read-only tools, Dataverse discovery and usage signals, SharePoint discovery, app slicing and all three report audiences. Next up are a live run of the SharePoint provider against a real test site (currently verified on documented response fixtures), a non-technical review of the Customer document on a real inherited org, and **Phase 6**: reusable Azure DevOps and GitHub Actions pipeline templates with PR-comment plans, headless live UI tests and a Solution Checker static-analysis (SARIF) gate.
