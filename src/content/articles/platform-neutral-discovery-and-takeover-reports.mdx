@@ -1,0 +1,166 @@
+---
+title: "One estate model, two platforms, three audiences: building read-only takeover reports"
+description: "How I built a platform-neutral discovery and reporting pipeline in .NET that reads Dynamics 365 and SharePoint through GET-only transports, cuts app-scoped slices with honest boundaries, and separates deterministic facts from SHA-256-verified AI prose."
+pubDate: 2026-12-03
+category: Architecture
+tags: [dynamics-365, dataverse, sharepoint, documentation, tooling, dotnet, architecture, ai-agents]
+featured: true
+code: ART-11
+relatedBuild: atlas
+draft: false
+---
+
+import Excalidraw from '@/components/Excalidraw.astro';
+
+When you take over an undocumented business system — built over years by previous partners, contractors and well-meaning power users — one giant technical dump never actually works.
+
+Three different groups of people need three completely different answers from the same environment:
+
+- **Developers** want exact logical names, solution layers, execution pipeline order, decompiled custom code and CSV appendices they can grep.
+- **Functional consultants** want business processes in plain English, which tables matter, where the risks and gaps sit, and what questions to ask the customer.
+- **The customer's own staff** want to understand what their system actually does for them — every term defined once before it's used, no schema prefixes, no error codes, and no internal risk laundry list.
+
+Earlier this year I wrote up a [standalone Dataverse documentation tool](/articles/documenting-a-d365-environment) that proved the core idea: read-only extraction, strict custom-vs-platform filtering, and separating facts from AI narrative. Over the last week I rebuilt that idea properly inside [Atlas](/builds/atlas) as a **platform-neutral discovery and reporting pipeline** (`atlas discover` and `atlas report`), proved it against a second real platform (**SharePoint**), and learned a lot about where automated discovery breaks on real orgs.
+
+<Excalidraw
+  src="/diagrams/atlas-takeover-pipeline.svg"
+  fig="DIAG-01"
+  alt="Atlas takeover pipeline showing GET-only Dataverse and SharePoint providers feeding a platform-neutral estate model, app slicing, and Dev, FC and Customer reports"
+  caption="Every provider reads through a GET-only transport into one platform-neutral estate. The CLI stays 100% deterministic; AI prose sits outside in SHA-256-fingerprinted slots verified by atlas report --check."
+/>
+
+## Two verbs, read-only by construction
+
+Discovery and rendering are deliberately split into two separate commands:
+
+```bash
+# 1. Read the environment once into a local, cited estate (GET-only)
+atlas discover my-org --all
+
+# 2. Cut an app-scoped slice without hitting the network again
+atlas discover my-org --run latest --app example_workorders
+
+# 3. Render for any audience as often as needed
+atlas report my-org --for dev
+atlas report my-org --for fc --scope example_workorders
+atlas report my-org --for customer --scope example_workorders --check
+```
+
+Two rules sit underneath every provider:
+
+1. **GET-only at the HTTP layer.** Every discovery request passes through a read-only delegating handler that refuses `POST`, `PATCH`, `PUT`, `MERGE` or `DELETE` before anything leaves the process. That makes it safe to run against a production environment where write tools are blocked.
+2. **Counts, never customer data.** Discovery records table and list item counts, never record values, file contents or personal details. Anything the credential doesn't have permission to read goes into an explicit `unread` list with the reason — never silently omitted and never guessed.
+
+Every raw HTTP response is also cached locally, so `--from <run>` can rebuild an estate offline when a parser rule changes, without hammering the live environment again.
+
+## What real Dataverse orgs broke on the first live runs
+
+Unit tests with clean fixtures hide the messiest parts of Dataverse. Running discovery against a live environment turned up four surprises straight away:
+
+### 1. Whole tables hide their own subcomponents
+
+When a solution includes a table "with all components" (`rootcomponentbehavior = 0`), the `solutioncomponents` table returns only **one row** for the table itself — none of its columns, keys, forms or views. On the first live test, discovery found only 15 of 98 expected components for a solution because of this.
+
+The fix is to detect whole-table entries and query their custom columns, keys, forms and views directly (dropping virtual companion columns such as currency `*_base` fields, which metadata doesn't flag as derived). At the opposite end, a table added merely as a shell reference (`rootcomponentbehavior = 2`) isn't owned by the solution at all — ignoring shell references stopped standard tables like `systemuser` from being claimed as custom work, while letting loose custom columns added directly to `account` outside any solution still surface properly.
+
+### 2. Business process flows write duplicate JSON keys
+
+Reading cloud flows means parsing the `clientdata` JSON column on the `workflow` table. When discovery started reading Business Process Flows (BPFs) as well, the parser crashed on a live environment — because Dataverse's own BPF designer stores JSON in `clientdata` containing a **repeated property key**. Filtering strictly on workflow category (`5` for modern cloud flows) and treating duplicate-key payloads as non-cloud-flow definitions fixed it cleanly.
+
+### 3. Merged third-party libraries swamp decompiled plug-ins
+
+When a customer owns the rights to bespoke plug-in code (explicitly flagged in an owner map — never decompiling Microsoft or independent software vendor (ISV) packages), discovery decompiles the assembly to summarise which tables, columns, images and external hosts each class touches, redacting secret-looking string literals before saving anything.
+
+On the first live run, one assembly had **266 `Newtonsoft.Json` classes** IL-merged beside 49 custom classes, and 34 of the 37 redacted strings came from the merged library rather than the customer's code. Skipping known merged library namespaces — counting them instead of decompiling them — cut the noise immediately and kept per-assembly source budgets tight.
+
+### 4. Choice values need labels at render time
+
+Reading a business rule's raw definition gives you lines like `If example_status is "617400002"`, and nested conditions come out flat. Recording every choice, status and yes/no column's option labels alongside column display names lets the renderer emit `If Status is "On Hold"` with proper nesting — readable by a human without opening the maker portal.
+
+With all of that wired in, a full read-only discovery of a ~4,200-component environment produces a 6.7 MB estate in under two minutes, and `atlas report --for dev` renders Markdown, HTML, 11 CSV appendices, an interactive system map and an 800+ page A4 PDF in **3.5 seconds** (0.4 seconds without the PDF).
+
+## Slicing an inherited org from an app
+
+You rarely inherit an entire Dynamics 365 tenant in one go. More often, someone asks: *"What are we actually taking on if we pick up the Work Orders app?"*
+
+`atlas discover --app <name>` answers that by starting from one or more apps (or solutions) and walking the dependency graph across tables, forms, views, columns, lookups, relationships, command bar buttons, scripts, plug-in steps, flows, business rules and security roles. Three design choices made slicing genuinely useful:
+
+- **Every component carries its reason.** Each item in the slice stores the exact path back to a starting point — for example, `app › has a page for it (Work Orders) › table holds it`. A test fails if any member lacks a valid path back to a start.
+- **Walk *through* platform tables without claiming them.** Plenty of custom apps sit on top of Microsoft's standard `account`, `contact` or `quote` tables. A naive slice stops dead at `account` and misses everything built on it; a greedy slice drags in all of Dataverse. The right rule is to walk *through* a referenced platform table to collect the customer's own columns, steps, buttons and roles attached to it, while keeping the platform table itself in the **boundary**.
+- **Honest boundaries and overlaps.** Platform tables, ISV components and anything beyond `--depth` stay in a dedicated boundary list explaining what in the slice depends on them. Cutting multiple apps in one run also produces an **overlap** list — immediately showing when two apps share 160+ components and should be treated as one piece of work rather than split between teams.
+
+On a 34-app environment, slicing a single app takes **0.08 seconds**, and slicing all 34 apps together with full overlap analysis takes **0.2 seconds**.
+
+## Keeping LLMs out of the CLI: SHA-256 prose slots
+
+The biggest trap in AI-assisted documentation is putting a language model inside the CLI itself. The moment you do that, your tool stops being deterministic, stops being cheap to test offline, and starts quietly inventing behaviour nobody can verify.
+
+Atlas takes the opposite line: **there is no language model anywhere in the CLI.**
+
+- **`--for dev`** has zero prose slots and is 100% deterministic — same estate, byte-for-byte identical Markdown, HTML and CSVs.
+- **`--for fc`** and **`--for customer`** write every factual table, count and diagram deterministically, and leave typed **prose slots** wherever human narrative belongs.
+
+Each slot in `slots-fc.json` or `slots-customer.json` carries its exact evidence IDs and a **SHA-256 fingerprint** of those facts' JSON:
+
+```json
+{
+  "id": "table:example_workorder:summary",
+  "audience": "fc",
+  "factIds": [
+    "table:example_workorder",
+    "flow:notify-on-priority-change",
+    "rule:require-asset-on-close"
+  ],
+  "fingerprint": "sha256:4b8e2c...91d0",
+  "text": "Work Orders track maintenance jobs raised against an asset [[table:example_workorder]]. High-priority updates notify the duty team automatically [[flow:notify-on-priority-change]], and a work order cannot be closed without a linked asset [[rule:require-asset-on-close]]."
+}
+```
+
+A separate agent skill reads the evidence beside each empty slot and writes the prose with `[[fact-id]]` citations. Then `atlas report --check` acts as a strict gate (exit code `1` on any problem):
+
+- Fails if any slot is **empty**.
+- Fails if a paragraph **cites nothing**.
+- Fails if a citation references a **fact outside that slot's evidence list**.
+- Fails if a slot is **stale** because the underlying facts changed on a newer discovery run.
+
+Because written slots live outside individual timestamped run folders, re-running discovery a month later **keeps every unchanged slot automatically**, flags only the slots whose facts actually moved, and leaves the rest untouched. In the Functional Consultant output, citations render as numbered footnotes (including real Open XML footnotes in `.docx` Word exports); in the Customer output, citations are verified by `--check` and then stripped so the customer gets clean, jargon-free prose.
+
+## Proving it's really platform-neutral: SharePoint
+
+It's easy to call a core "platform-neutral" when you only have one real provider. The real test is adding a second platform and seeing how much of the core breaks.
+
+I added a **SharePoint provider** that reads a site through Microsoft Graph and the SharePoint REST API — lists and document libraries, columns (including lookups, choices and calculated fields), content types, views, site pages and the lists their web parts display, SharePoint Framework (SPFx) apps and site groups:
+
+- Signed in with an app registration using **`Sites.Selected`** (read-only on one specific site) — the closest SharePoint equivalent to a least-privilege Dataverse application user.
+- Because reading site role assignments requires full control in app-only mode, permissions aren't guessed or escalated — they are recorded cleanly in `unread` with that exact reason.
+- Built-in SharePoint lists (`Site Pages`, `Documents`) and standard columns are grouped as platform components, while custom columns added by the customer to `Documents` stay classified as theirs.
+
+How much of the core had to change? **One property.**
+
+```csharp
+public interface IPlatformProvider
+{
+    string Id { get; }
+    bool Delivers => true; // SharePoint overrides this to false (discovery-only)
+    IDiscoverer? Discover => null;
+}
+```
+
+SharePoint sets `Delivers => false`, the delivery engine refuses it as a deployment target, and the shared provider contract suite skips delivery tests while still running every discovery, slicing and reporting contract test against it. Architecture tests confirm zero SharePoint types or names exist in `Atlas.Core` or `Atlas.Engine`, and slicing (`--start list:Jobs` or starting from a page) plus all three report audiences worked on the SharePoint estate **unchanged**.
+
+## Knowing when not to build a provider: the Sage spike
+
+Alongside SharePoint, I ran a review of the published **Sage 200** and **Sage Intacct** developer APIs to see whether ERP discovery belonged in the same pipeline:
+
+| Estate area | Sage 200 REST API | Sage Intacct API |
+|---|---|---|
+| Screens & UI | Not exposed | Not exposed |
+| Objects & fields | Fixed endpoints; custom field metadata sits behind UK developer programme SDK docs | Exposed via `model` and `inspect` services (including custom objects & dimensions) |
+| Automation & code | Not exposed (extensions aren't listed via API) | Webhooks/triggers documented; smart rules not clearly readable |
+| Security & roles | Not exposed | Not exposed |
+
+The verdict was straightforward: **don't build a Sage 200 discoverer** — almost nothing a takeover needs is readable via the API, and pretending otherwise would only produce an empty report. For Sage Intacct, a thin schema-only discoverer makes sense only if a project specifically needs it and a hands-on sandbox check confirms what's actually readable.
+
+## Where it stands
+
+The full `atlas-next` suite now sits at **2,005 offline tests** (Release build, warnings as errors) covering the delivery loop, live model-driven app checks, read-only tools, Dataverse discovery, SharePoint discovery, app slicing and all three report audiences. The remaining pieces before calling the takeover workflow finished are a live run of the SharePoint provider against a real test site (currently verified on documented response fixtures) and running the Customer document past someone outside Dynamics 365 to test whether the plain-English rules genuinely hold up.

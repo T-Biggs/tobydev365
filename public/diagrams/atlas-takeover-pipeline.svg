@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 396" width="980" height="396" role="img" aria-labelledby="takeover-title">
+  <title id="takeover-title">Platform-neutral read-only discovery, app slicing, and three-audience reporting pipeline</title>
+  <defs>
+    <marker id="t-arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="t-arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="t-arr-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+    </marker>
+  </defs>
+
+  <rect width="980" height="396" fill="#ffffff"/>
+
+  <!-- Column 1: Read-only Providers -->
+  <text x="28" y="30" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#0f766e" letter-spacing="0.7">1. GET-ONLY DISCOVERY</text>
+
+  <rect x="28" y="44" width="218" height="106" rx="5" fill="#ecfdf5" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="42" y="68" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">Dataverse Provider</text>
+  <text x="42" y="88" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">Solutions, tables, layers, flows,</text>
+  <text x="42" y="104" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">rules, BPFs, scripts &amp; decompiled</text>
+  <text x="42" y="120" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">customer-owned plug-ins</text>
+  <text x="42" y="139" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="700" fill="#0f766e">GET-only · counts, no data</text>
+
+  <rect x="28" y="168" width="218" height="106" rx="5" fill="#ecfdf5" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="42" y="192" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">SharePoint Provider</text>
+  <text x="42" y="212" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">Lists, libraries, columns, views,</text>
+  <text x="42" y="228" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">content types, pages/web parts</text>
+  <text x="42" y="244" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">&amp; SPFx apps (Graph + REST)</text>
+  <text x="42" y="263" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="700" fill="#0f766e">Delivers = false · Sites.Selected</text>
+
+  <rect x="28" y="292" width="218" height="68" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="42" y="316" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#64748b">Sage 200 / Intacct Spike</text>
+  <text x="42" y="335" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11" fill="#64748b">Sage 200: skip (APIs too thin)</text>
+  <text x="42" y="350" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11" fill="#64748b">Intacct: thin schema only if needed</text>
+
+  <!-- Arrows Col 1 -> Col 2 -->
+  <line x1="246" y1="97" x2="294" y2="145" stroke="#0f766e" stroke-width="2" marker-end="url(#t-arr-teal)"/>
+  <line x1="246" y1="221" x2="294" y2="185" stroke="#0f766e" stroke-width="2" marker-end="url(#t-arr-teal)"/>
+
+  <!-- Column 2: Platform-Neutral Estate + Slicing -->
+  <text x="302" y="30" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#1d4ed8" letter-spacing="0.7">2. PLATFORM-NEUTRAL CORE</text>
+
+  <rect x="302" y="44" width="268" height="148" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="318" y="70" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" fill="#0f172a">Estate Model (JSON)</text>
+  <text x="318" y="92" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Every fact carries its source ID</text>
+  <text x="318" y="112" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Raw response cache (--from replay)</text>
+  <text x="318" y="132" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Owner map (customer / vendor / ISV)</text>
+  <text x="318" y="152" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Unread items listed, never guessed</text>
+  <text x="318" y="176" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#1d4ed8">Zero platform types in core</text>
+
+  <line x1="436" y1="192" x2="436" y2="218" stroke="#1d4ed8" stroke-width="2" marker-end="url(#t-arr-blue)"/>
+
+  <rect x="302" y="224" width="268" height="136" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="318" y="248" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">App-First Slicing (--scope)</text>
+  <text x="318" y="270" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Start from an app, list or solution</text>
+  <text x="318" y="290" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Path back to start for every item</text>
+  <text x="318" y="310" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Honest boundary (vendor/ISV/depth)</text>
+  <text x="318" y="330" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Cross-app overlap list</text>
+  <text x="318" y="350" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" fill="#475569">Deterministic · byte-identical</text>
+
+  <!-- Arrows Col 2 -> Col 3 -->
+  <line x1="570" y1="100" x2="620" y2="96" stroke="#1d4ed8" stroke-width="2" marker-end="url(#t-arr-blue)"/>
+  <line x1="570" y1="264" x2="620" y2="258" stroke="#1d4ed8" stroke-width="2" marker-end="url(#t-arr-blue)"/>
+
+  <!-- Column 3: Three Audiences -->
+  <text x="628" y="30" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#0f172a" letter-spacing="0.7">3. THREE AUDIENCES (atlas report)</text>
+
+  <rect x="628" y="44" width="324" height="114" rx="5" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="644" y="68" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">Dev Document (--for dev)</text>
+  <text x="644" y="88" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">100% deterministic · zero prose slots</text>
+  <text x="644" y="106" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">Markdown · HTML · PDF · 11 CSVs · system map</text>
+  <text x="644" y="124" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">Pipeline order · decompiled code · rule codes</text>
+  <text x="644" y="146" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="700" fill="#1d4ed8">DocumentCheck verifies every source ID</text>
+
+  <rect x="628" y="176" width="324" height="192" rx="5" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="644" y="200" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#9a3412">FC &amp; Customer (--for fc | customer)</text>
+  <text x="644" y="220" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#7c2d12">CLI writes facts + empty SHA-256 prose slots</text>
+  <text x="644" y="238" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#7c2d12">Agent fills slots using [[fact-id]] citations</text>
+  <text x="644" y="256" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#7c2d12">FC: footnotes + risks · Customer: plain English</text>
+  <text x="644" y="274" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#7c2d12">Markdown · HTML · Word (.docx)</text>
+
+  <rect x="644" y="290" width="292" height="64" rx="4" fill="#ffffff" stroke="#ea580c"/>
+  <text x="656" y="310" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#9a3412">atlas report --check</text>
+  <text x="656" y="328" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11" fill="#334155">Fails (exit 1) on empty, uncited, out-of-scope</text>
+  <text x="656" y="343" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11" fill="#334155">or stale slots · unchanged slots survive reruns</text>
+</svg>

@@ -2,10 +2,12 @@
 title: "Documenting an inherited Dynamics 365 environment automatically"
 description: "How I built a read-only tool that pulls only the custom parts out of a Dataverse environment and turns them into a searchable report, a data dictionary and a technical reference, and why separating custom from Microsoft is the hard part."
 pubDate: 2026-09-18
+updatedDate: 2026-12-03
 category: Deep Dive
 tags: [dynamics-365, dataverse, documentation, tooling, web-api, dotnet]
 featured: false
 code: ART-02
+relatedBuild: atlas
 draft: false
 ---
 
@@ -166,3 +168,7 @@ The rewrite also turned up something the Python version had got away with. Valid
 - **Make output deterministic early.** It turns the documentation into something you can diff.
 
 Next on the list are choice values in the data dictionary, a summary of form layouts, and diffing two snapshots of the same environment to produce a "what changed since last time" report.
+
+---
+
+**Update (December 2026):** That wishlist grew into a full rewrite inside [Atlas](/builds/atlas). Discovery now writes a platform-neutral **estate** covering choice options, form and view layouts, business rules, business process flows, loose out-of-solution components and decompiled customer-owned plug-ins, cuts app-scoped slices with honest boundaries, and renders separate Dev, Functional Consultant and Customer reports with SHA-256-verified prose slots — working across both Dataverse and SharePoint. The full follow-up is in [One estate model, two platforms, three audiences](/articles/platform-neutral-discovery-and-takeover-reports).
