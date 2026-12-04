@@ -14,7 +14,7 @@ export const SITE = {
     googleSiteVerification: '', // Google Search Console HTML tag token
   },
   analytics: {
-    goatcounterSite: '', // e.g. 'tobydev365' -> https://tobydev365.goatcounter.com/count.js
+    goatcounterSite: 'tobybiggs', // https://tobybiggs.goatcounter.com/count
     cloudflareBeaconToken: '', // Cloudflare Web Analytics beacon token
   },
   // Powered by GitHub Discussions on T-Biggs/tobydev365 (install https://github.com/apps/giscus once).
