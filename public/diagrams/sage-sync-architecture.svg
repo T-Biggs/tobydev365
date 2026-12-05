@@ -30,7 +30,7 @@
   <text x="52" y="143" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">Multiple company DBs</text>
   <text x="52" y="162" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">No triggers or helper tables</text>
   <rect x="52" y="178" width="170" height="26" rx="3" fill="#f1f5f9" stroke="#cbd5e1"/>
-  <text x="62" y="195" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#0f172a">36 NOLOCK views (gen.)</text>
+  <text x="62" y="195" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#0f172a">Read-only NOLOCK views</text>
 
   <!-- Hop 1 arrow -->
   <line x1="235" y1="146" x2="292" y2="146" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow-blue)"/>
@@ -47,14 +47,14 @@
   <text x="310" y="205" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Per-row error text &amp; retry</text>
   <text x="310" y="225" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• SQL monitoring views</text>
   <rect x="310" y="236" width="176" height="22" rx="3" fill="#ecfdf5" stroke="#6ee7b7"/>
-  <text x="319" y="251" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" fill="#047857">Watchdog: 30m / 26h alerts</text>
+  <text x="319" y="251" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" fill="#047857">Alerts only on real issues</text>
 
   <!-- Schedule / Watermark bar below -->
   <rect x="40" y="294" width="458" height="94" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-  <text x="56" y="317" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#059669">TWO-SPEED EXTRACT SCHEDULE</text>
-  <text x="56" y="340" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#0f172a">1. Every 5 min: single max(DateTimeUpdated) check across 6 tables (~1s if idle)</text>
-  <text x="56" y="360" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#0f172a">   → If moved: extract from watermark − 10 min overlap</text>
-  <text x="56" y="378" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">2. Nightly (02:00): full extract catches overdue balances with no row edit</text>
+  <text x="56" y="317" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#059669">TWO-SPEED EXTRACT PATTERN</text>
+  <text x="56" y="340" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#0f172a">1. Frequent check: cheap last-modified check (exits fast if idle)</text>
+  <text x="56" y="360" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#0f172a">   → If moved: extract from watermark with a small overlap</text>
+  <text x="56" y="378" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#475569">2. Nightly full pass: catches overdue balances with no row edit</text>
 
   <!-- Connector upward arrow from schedule to staging -->
   <line x1="398" y1="294" x2="398" y2="274" stroke="#475569" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arrow-slate)"/>
@@ -65,12 +65,12 @@
   <text x="553" y="114" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#c2410c">BRIDGE</text>
   <text x="553" y="146" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">Integration</text>
   <text x="553" y="164" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">Platform</text>
-  <text x="553" y="190" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">Generated tasks</text>
-  <text x="553" y="207" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">from code</text>
-  <text x="553" y="232" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">Row loop:</text>
+  <text x="553" y="190" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">Templated tasks</text>
+  <text x="553" y="207" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">kept in Git</text>
+  <text x="553" y="232" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">Per-row sync:</text>
   <text x="553" y="249" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">update/create,</text>
-  <text x="553" y="266" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">continue on</text>
-  <text x="553" y="283" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">error (3 retries)</text>
+  <text x="553" y="266" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">log error &amp;</text>
+  <text x="553" y="283" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#475569">continue</text>
 
   <!-- Staging -> Bridge -->
   <line x1="498" y1="168" x2="536" y2="168" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow-blue)"/>
@@ -86,22 +86,19 @@
   <rect x="726" y="72" width="214" height="316" rx="4" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
   <rect x="726" y="72" width="214" height="28" rx="3" fill="#1d4ed8"/>
   <text x="738" y="90" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#ffffff">DYNAMICS 365 ONLINE</text>
-  <text x="738" y="122" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#0f172a">Dataverse Model</text>
-  <text x="738" y="142" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" fill="#64748b">LOAD ORDER (PARENT FIRST)</text>
+  <text x="738" y="122" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#0f172a">Dataverse Records</text>
+  <text x="738" y="142" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" fill="#64748b">PARENTS BEFORE CHILDREN</text>
 
-  <rect x="740" y="156" width="186" height="34" rx="3" fill="#f8fafc" stroke="#cbd5e1"/>
-  <text x="752" y="177" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">1. Account (real Sage code)</text>
+  <rect x="740" y="156" width="186" height="44" rx="3" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="752" y="174" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="600" fill="#1d4ed8">Customers &amp; Accounts</text>
+  <text x="752" y="191" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" fill="#475569">real Sage codes only</text>
 
-  <rect x="740" y="200" width="186" height="44" rx="3" fill="#eff6ff" stroke="#93c5fd"/>
-  <text x="752" y="218" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="600" fill="#1d4ed8">2. Sage Account</text>
-  <text x="752" y="235" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" fill="#475569">key: company + code</text>
+  <rect x="740" y="216" width="186" height="40" rx="3" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="752" y="241" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12.5" fill="#0f172a">Contacts</text>
 
-  <rect x="740" y="254" width="186" height="34" rx="3" fill="#f8fafc" stroke="#cbd5e1"/>
-  <text x="752" y="275" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12.5" fill="#0f172a">3. Contacts</text>
+  <rect x="740" y="272" width="186" height="40" rx="3" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="752" y="297" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12.5" fill="#0f172a">Orders &amp; Order Lines</text>
 
-  <rect x="740" y="298" width="186" height="34" rx="3" fill="#f8fafc" stroke="#cbd5e1"/>
-  <text x="752" y="319" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12.5" fill="#0f172a">4. Orders &amp; Order Lines</text>
-
-  <rect x="740" y="342" width="186" height="34" rx="3" fill="#f8fafc" stroke="#cbd5e1"/>
-  <text x="752" y="363" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12.5" fill="#0f172a">5. Invoices &amp; Invoice Lines</text>
+  <rect x="740" y="328" width="186" height="40" rx="3" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="752" y="353" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12.5" fill="#0f172a">Invoices &amp; Invoice Lines</text>
 </svg>

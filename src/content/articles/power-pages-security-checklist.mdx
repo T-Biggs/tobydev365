@@ -13,23 +13,13 @@ import Excalidraw from '@/components/Excalidraw.astro';
 
 Most Power Pages security issues aren't exotic platform bugs. They're configuration mistakes layered up over months of quick fixes, copied templates and settings nobody dared delete once the portal went live.
 
-When I'm asked to review an existing portal, I start strictly read-only. Download the site metadata with `pac pages download`, open the folder locally, and read the YAML, Liquid (Power Pages' server-side templating language), JavaScript and site settings as code. Everything is searchable, nothing touches production, and you see what's actually deployed rather than what someone remembers configuring.
+I'm not a dedicated security researcher — these are just the practical things I've learned to check first after bumping into them on real portals. I always start strictly read-only: download the site metadata locally with `pac pages download`, open the folder in an editor, and search through the YAML, Liquid (Power Pages' server-side templating language), JavaScript and site settings as code. Everything is searchable, nothing touches production, and you see what's actually deployed rather than what someone remembers configuring.
 
 ```bash
 pac pages download --path ./portal-snapshot --webSiteId <website-guid> --modelVersion 2
 ```
 
-Once it's on disk, a few quick greps across the downloaded website subfolder surface most of the high-risk settings in seconds before you even start reading templates:
-
-```bash
-# Secrets, Web API settings, OIDC flags and framing/CORS headers
-grep -rniE "ClientSecret|WebhookSecret|Webapi/|ValidateIssuer|ValidateAudience|frame-ancestors|Allow-Origin" ./portal-snapshot/
-
-# Liquid queries pulling directly from query strings
-grep -rniE "request\.params|\|\s*liquid" ./portal-snapshot/
-```
-
-These are the seven things I check first.
+These are the seven things I look for first.
 
 <Excalidraw
   src="/diagrams/power-pages-security-layers.svg"

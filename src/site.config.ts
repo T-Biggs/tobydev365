@@ -3,11 +3,11 @@ export const SITE = {
   tagline: 'Notes, write-ups and tools around Dynamics 365, Dataverse and .NET.',
   author: 'Toby',
   location: 'UK',
-  role: 'Dynamics 365 / Power Platform & .NET developer',
+  role: 'Dynamics 365 & Power Platform developer',
   description:
-    'Personal dev notebook and build log by Toby, a UK-based Dynamics 365 and .NET developer. Notes on Dataverse, Power Platform, CLI tooling, integrations, legacy formats and AI agents.',
+    'Personal dev notebook by Toby, a UK-based Dynamics 365 and Power Platform developer (nearly nine years in the job, self-taught on the coding side). Notes on Dataverse, integrations, small tools and lessons learned.',
   githubUrl: 'https://github.com/T-Biggs',
-  linkedinUrl: '',
+  linkedinUrl: 'https://www.linkedin.com/in/toby-biggs-a391075b/',
   email: '',
   // Optional SEO & cookieless analytics hooks (prod builds only; leave blank to disable).
   seo: {

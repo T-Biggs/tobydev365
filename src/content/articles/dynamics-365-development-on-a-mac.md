@@ -1,6 +1,6 @@
 ---
 title: "Doing Microsoft Dynamics 365 development on a Mac"
-description: "What works smoothly on macOS for pro-code Dynamics 365 and .NET development, where Microsoft's tooling still assumes Windows, and the setup that lets me spend 95% of my week on a MacBook."
+description: "What works smoothly on macOS for Dynamics 365 and .NET development, where Microsoft's tooling still assumes Windows, and the setup that lets me spend most of my week on a Mac."
 pubDate: 2026-09-04
 category: Field Note
 tags: [dynamics-365, dotnet, macos, tooling, dataverse]
@@ -12,7 +12,7 @@ draft: false
 
 For a long time, the standard advice for Dynamics 365 developers was simple: buy a Windows laptop, install Visual Studio, download XrmToolBox and the Plug-in Registration Tool, and don't fight the ecosystem.
 
-Most of my week now happens on a MacBook Pro (Apple Silicon). It isn't completely Windows-free — I still keep a Windows desktop around for the handful of tools that genuinely refuse to run anywhere else — but roughly 95% of my day-to-day pro-code Dataverse work runs natively on macOS.
+Most of my week now happens on a Mac. It isn't completely Windows-free — I still keep a Windows machine around for the handful of tools that genuinely refuse to run anywhere else — but most day-to-day Dataverse development runs natively on macOS.
 
 Here's what works cleanly, what breaks, and how I bridged the gaps.
 
@@ -91,4 +91,4 @@ Being honest about the last 5% saves frustration:
 - **The occasional XrmToolBox plugin** that does a one-off bulk admin job I haven't bothered scripting yet.
 - **Verifying Windows-specific behaviour** on desktop or MSI-installed tooling.
 
-Everything else — writing C#, building TypeScript form bundles, deploying plug-ins and steps, running headless tests, auditing Power Pages, and running overnight agent jobs on a headless Mac mini — stays comfortably on macOS.
+Everything else — writing C#, building TypeScript form bundles, deploying plug-ins and steps, running headless tests, and checking Power Pages configs — stays comfortably on macOS.

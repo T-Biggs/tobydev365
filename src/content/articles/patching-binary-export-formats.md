@@ -1,6 +1,6 @@
 ---
-title: "Patching a proprietary binary export format byte-for-byte"
-description: "Why golden-export patching beats writing a full parser from scratch for closed enterprise tools, and the discipline of proving a byte-for-byte round-trip before changing a single field."
+title: "Patching a proprietary binary export format without writing a parser from scratch"
+description: "Why patching a verified template export beat trying to reverse-engineer a closed enterprise tool's entire file format, and the discipline of proving a byte-for-byte round-trip before editing a single field."
 pubDate: 2026-11-12
 category: Deep Dive
 tags: [reverse-engineering, integration, tooling, automation, architecture]
@@ -9,30 +9,23 @@ code: ART-06
 draft: false
 ---
 
-Enterprise integration platforms love drag-and-drop designers that save their work into opaque, proprietary binary export files. That's fine when you have two small tasks. When you're maintaining fifty near-identical sync tasks — each with dozens of steps, SQL queries, scripts and connector field mappings — clicking through modal dialogs stops being viable.
+Older enterprise integration platforms love drag-and-drop designers that save their work into opaque, proprietary binary export files. That's manageable when you only have two or three small tasks. Once you're maintaining dozens of near-identical sync tasks — each with SQL queries, scripts and field mappings — clicking through modal dialogs stops being realistic.
 
-The tempting engineering reaction is to reverse-engineer the entire file format from scratch and write a clean compiler that generates valid export files out of thin air.
-
-I tried going down that road first, and it's almost always the wrong trade-off. A much faster, far safer pattern is **golden-export patching**.
+My first instinct was to try decoding the entire file format from scratch so I could generate valid exports cleanly from code. I wasted plenty of time down that rabbit hole before realising it was the wrong trade-off. What actually worked was much simpler: **patching a known-good template export**.
 
 ## Why building from scratch breaks
 
-Proprietary binary task exports are usually twenty years of accumulated internals:
+Proprietary task exports tend to carry twenty years of accumulated internals: custom headers, internal lookup indexes, nested compression streams, and serialised vendor objects full of version-sensitive flags and layout data.
 
-- Custom container headers and table-of-contents (TOC) records with internal slot indexes.
-- Legacy compression chunks (for example 12-bit LZW — Lempel–Ziv–Welch — streams) wrapped around nested binary payloads.
-- Serialised connector metadata (such as `.NET` `BinaryFormatter` payloads) holding hundreds of version-sensitive flags, GUIDs and layout coordinates.
+If you generate a file from scratch and get even one undocumented flag wrong, the importer rarely gives a helpful message — you just get a cryptic error code or a designer that crashes when someone opens a step.
 
-If you generate a file from scratch and miss a single undocumented flag, the importer doesn't give you a helpful schema error — it throws a raw COM `HRESULT` error code like `0x800414f9` or silently crashes the desktop client when someone opens a step.
+## What ended up working: patch only what you author
 
-## The golden-export patching rule
+Instead of trying to understand 100% of a closed format, only touch the small slice you actually care about:
 
-Instead of trying to own 100% of the binary format, own only the 10% you actually author:
-
-1. **Export a real, working task** created in the vendor's own designer and treat it as a golden template.
-2. **Unpack the container into its raw records/chunks** without re-serialising chunks you don't understand.
-3. **Prove a byte-for-byte round-trip first.** Your unpack → repack pipeline must produce an output file whose SHA-256 matches the original export identically, with zero edits.
-4. **Patch only the authored payloads** — task name, folder, unique IDs, SQL queries, step scripts, connector field mappings, step links and canvas coordinates — and copy every untouched binary chunk back verbatim.
+1. **Export a real, working task** built in the vendor's own designer to act as a golden template.
+2. **Unpack the container into raw chunks** without trying to re-serialise chunks you don't need to edit.
+3. **Prove a byte-for-byte round-trip first.** Before editing a single character, make sure your unpack → repack step produces the exact same SHA-256 hash as the untouched original:
 
 ```python
 import hashlib
@@ -51,37 +44,26 @@ def assert_byte_identical_roundtrip(export_path: Path, unpack, pack) -> None:
         )
 ```
 
-That single assertion is the difference between guesswork and confidence. If the packer can't reproduce the untouched original byte-for-byte (including padding, chunk lengths and compression dictionary resets), it isn't allowed to touch a real task.
+4. **Patch only the authored pieces** — task names, unique IDs, SQL queries, scripts, mappings and links — and write every untouched binary chunk straight back verbatim.
 
-## What actually goes wrong when patching
+That single round-trip assertion saved me from a lot of guesswork. If the tool can't rebuild an untouched export identically, I don't let it touch a real task.
 
-Even with a clean round-trip, closed importers enforce invisible invariants that only show up when you test imports methodically:
+## Surprises that still bit me along the way
 
-### 1. Internal slot indexes vs display IDs
+Even with a clean round-trip, closed importers enforce hidden invariants that only show up through careful testing:
 
-Renumbering a task's internal table-of-contents index to "tidy it up" can make the importer reject the file outright. Keep the template's internal index layout intact, and only generate a fresh logical GUID when cloning a task so the server treats it as a distinct copy rather than overwriting the original.
+- **Internal indexes matter.** Tidying up or renumbering internal table-of-contents indexes can cause an import to fail outright; keeping the template's internal layout alone and only rotating the logical task ID when cloning is far safer.
+- **Cloned steps carry hidden cross-references.** Copying a step blob without updating internal step references can import cleanly and then crash at runtime pointing at the wrong step.
+- **Metadata is often stored in more than one place.** Some legacy tools duplicate variable or step definitions across separate sections of the export — updating only one imports fine and fails mysteriously when the task runs.
+- **Copied steps pile on top of each other visually.** Generating steps from a template gives them all the same canvas position until you lay out explicit `(x, y)` coordinates so the imported task is still readable in the designer.
 
-### 2. Cloning steps leaves hidden cross-references
+## Habits that kept testing safe
 
-Copying a connector step's binary blob without updating its internal target-step pointer produces a task that imports cleanly — and then throws a `NullReferenceException` at runtime because the parameter map still points at the original step's ID.
+When you don't have direct access to the integration server and every test goes through an import cycle, small boring habits help a lot:
 
-### 3. Variables declared in one place, referenced in another
+- **Always import generated tasks disabled** so nothing runs against live connections until someone has opened and checked it.
+- **Test one new edit type at a time** against a minimal task before wiring it into a larger generator.
+- **Re-export after the first clean import and diff it.** Comparing what you imported against what the server exports back immediately shows fields the server normalised or filled in automatically.
+- **Keep authored SQL and scripts as plain text in Git.** Generating the binary export from versioned text files means business-logic edits look like normal diffs instead of opaque blobs.
 
-Many legacy tools store task variables in *two* places inside the export: once in a variable-definition chunk and again on the parent task object. Adding a variable to only one of them imports with no warning and fails at runtime with an obscure procedure-call error.
-
-### 4. Stacked visual coordinates
-
-When you generate new steps by copying an existing step record, every new step inherits the template's exact `(x, y)` canvas coordinates. Open the imported task in the designer and sixty steps sit piled directly on top of one another.
-
-Assigning explicit grid coordinates during generation — for example columns spaced 140px apart left-to-right across four horizontal lanes (main loop, error handling, happy path, exit) — and rendering a quick preview diagram from those positions and links before importing makes generated tasks cleaner than hand-drawn ones.
-
-## Keeping the workflow safe on a shared server
-
-When you don't have direct access to the integration server and every test goes through an import cycle, discipline matters more than cleverness:
-
-- **Always import generated tasks disabled.** Cloned tasks still point at real connections and schedules; flip the disabled flag in the export header so nothing fires until someone has inspected it.
-- **Change one thing per experiment.** When proving a new edit type (for example adding a decision branch or editing a connector mapping), test it in isolation against a minimal task before wiring it into the full generator.
-- **Re-export after the first clean import.** Diffing the file you imported against what the server re-exports immediately reveals fields the server normalised, stripped or filled in — that one diff caught an empty entry-function bug in seconds.
-- **Keep authored SQL and scripts as plain files in Git.** The generator reads `.sql` and script files straight from source control and injects them into the binary template, so every business-logic change is a normal pull request instead of a binary blob.
-
-You don't need to understand every byte of a proprietary format to automate it safely. You just need to prove you haven't disturbed the bytes you didn't mean to touch.
+You don't need to master every byte of a proprietary format to automate the painful parts safely — you just need to prove you haven't disturbed the bytes you didn't mean to touch.

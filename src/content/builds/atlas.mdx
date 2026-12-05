@@ -1,11 +1,11 @@
 ---
 title: "Atlas"
-tagline: "A platform-neutral .NET toolkit for discovering, checking, deploying and testing Dynamics 365 — and now SharePoint — from the CLI, a web UI, or an AI agent."
-summary: "A .NET 10 delivery and discovery toolkit: a platform-neutral core with Dataverse and SharePoint providers, SHA-256-pinned plans, live model-driven app checks, read-only takeover reports for three audiences, a health-check site, an MCP endpoint and a sandboxed agent kit."
+tagline: "A personal .NET toolkit I've been building for safer Dynamics 365 checks, deployments and read-only environment discovery."
+summary: "An ongoing .NET side project that grew out of replacing a folder of brittle deploy scripts — focused on read-only environment reports, reviewable dev deploys, and guardrails that make it harder to break the wrong org."
 status: Active
 year: "2026"
-stack: [".NET 10", "C#", "Dataverse", "SharePoint", "Playwright", "Blazor", "MCP", "Grafana"]
-highlight: "2,005 tests · Dataverse + SharePoint providers · agent runs cut from $3.65 to $0.38 per item"
+stack: [".NET", "C#", "Dataverse", "Playwright", "Blazor", "MCP"]
+highlight: "Personal CLI & discovery toolkit · built iteratively to replace manual scripts"
 featured: true
 order: 1
 code: BLD-01
@@ -13,193 +13,80 @@ code: BLD-01
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-## Why I built it
+## Why I started building it
 
-Looking after several Dynamics 365 environments means repeating the same handful of jobs all week: checking environment health, seeing what changed since the last release, pushing a single plug-in without importing a full solution, documenting an inherited org, or unpicking a vague support ticket.
+Working across several Dynamics 365 environments means repeating the same handful of jobs most weeks: checking what changed since the last release, pushing a small plug-in update without importing a full solution, documenting an inherited org, or digging into a support ticket.
 
-Those jobs used to be spread across separate scripts, portals and manual steps, and too many of them made it easy to point at the wrong environment by mistake. I wanted one toolkit that covered all of it, with safety checks built in rather than remembered.
+Early on, those jobs lived in a messy folder of one-off scripts, portals and manual checklists. Too many of them made it uncomfortably easy to run something against the wrong environment by mistake, or wasted minutes re-uploading files that hadn't changed.
+
+I started building Atlas — mostly as a personal learning project, iterating heavily with AI coding tools — to pull those everyday jobs into one `.NET` CLI with guardrails built in rather than relying on my own memory.
 
 ## Where it started
 
-Atlas began as a smaller Dataverse CLI that replaced a folder of per-project Python scripts. Those scripts re-uploaded and republished everything on every run, slept for fixed periods waiting for things to land, and sometimes left test records behind when they failed.
+The very first version just replaced a handful of Python deploy scripts that re-uploaded and republished everything on every run, slept for fixed delays waiting for changes to land, and occasionally left test rows behind when something failed.
 
-The first job was simply to stop doing work that didn't need doing:
+The biggest early win wasn't anything clever — it was simply **skipping components that hadn't actually changed**. Instead of pushing every web resource, plug-in or ribbon file every time, checking whether anything differed first turned multi-minute waits into a few seconds.
 
-| Deploy | New CLI | Old scripts |
-|---|---|---|
-| Web resources, nothing changed | 0.7 s | 11.3 s |
-| Web resources, one file changed | 8.1 s | 10.8 s |
-| Plug-in, nothing changed | 2.4 s | 4.1 s |
-| Ribbon, nothing changed | 30 s | 137 s |
-| Ribbon, label change | 78 s | 145 s |
-
-Not everything got faster — one-off lookups were 0.1–0.3 s *slower*, thanks to .NET start-up and the SDK handshake. The big wins came from skipping unchanged components, not from doing the same work quicker. The same idea later took Power Apps Component Framework (PCF) deploys from about 152 seconds to 10, by uploading only the control files that had actually changed.
-
-## The platform-neutral rewrite
+## Rethinking the structure
 
 <Excalidraw
   src="/diagrams/atlas-core-pipeline.svg"
   fig="DIAG-01"
-  alt="Atlas platform-neutral core connecting CLI, read-only web UI, MCP endpoint and sandboxed agent kit to Dataverse, SharePoint and Sample providers"
-  caption="Every interface shares one platform-neutral core: a guarded delivery loop on one track, GET-only tools and takeover discovery on the other, with architecture tests blocking any provider SDK from leaking into core."
+  alt="High-level view of Atlas separating a guarded dev delivery loop from a read-only discovery and reporting track"
+  caption="Atlas splits into two tracks: a guarded delivery loop for dev environments on one side, and strictly read-only discovery and reporting on the other."
 />
 
-The first version had Dataverse assumptions baked in everywhere — around 190 subcommands organised by component type and a single 77,000-line core library — which made it awkward to extend to anything else. I've rewritten it around a **platform-neutral core** with pluggable **providers**, a shared **provider contract test suite**, and **architecture tests** that fail the build if any platform names or SDK references leak into core.
+The first version grew organically until Dataverse assumptions were tangled through every corner of it, which made even small changes awkward to maintain. I've since spent time reorganising it into a cleaner core with pluggable providers — Dataverse is the real one I use day to day, alongside a small sample provider for testing and an early, parked SharePoint discovery experiment that hasn't been tried on a real site yet.
 
-The rewritten codebase now sits at **2,005 tests** (Warnings as Errors, Release build) across three providers:
+### The delivery loop (still work in progress)
 
-- **Dataverse** — full delivery loop (`check → build → plan → apply → test → sync → release`), read-only query tools, whole-environment discovery, app-first slicing and three-audience takeover reports.
-- **SharePoint** — a discovery-only provider (`IPlatformProvider.Delivers = false`) reading sites, lists, columns, content types, views, pages, web parts, SharePoint Framework (SPFx) apps and groups through Microsoft Graph and SharePoint REST, proving the estate model, slicing and reports work without changing the core.
-- **Sample** — a folder-of-files provider exercising every core path and serving as the template for new providers.
+For dev work, I wanted every change to follow the same predictable rhythm instead of ad-hoc clicks:
 
-### The delivery loop
+1. **Check & build offline first** — catch config mistakes, missing metadata or bad code patterns before touching an environment.
+2. **Plan before changing anything** — preview what will actually be created, updated or deleted against the target dev org, and stop for review before applying.
+3. **Apply under a lock** — make sure two terminals (or a person and an agent) can't write to the same dev org at the same time.
+4. **Verify and record** — run basic checks against the dev app and sync the result back into Git so changes are reviewable as diffs.
 
-Every change flows through the same verbs — locally, in CI/CD, or driven by an agent:
+Plenty of this is still rough around the edges — it hasn't been proven end to end in a real customer pipeline yet, and every time I try a new component type on a live dev org it turns up another platform quirk to handle.
 
-```bash
-# 1. Offline checks + code build (plug-in packages, PCF controls, web resources)
-atlas check && atlas build
+### Read-only discovery & takeover reports
 
-# 2. Plan against the target environment and save a deterministic plan file (read-only)
-atlas plan --out .atlas/plans/item-104.plan.json
-# → Plan written: .atlas/plans/item-104.plan.json (sha256:9f4c...b21a)
+When picking up an undocumented environment, deploying changes comes second — first you need to figure out what's actually there.
 
-# 3. Apply ONLY that exact reviewed plan under the per-environment OS lock
-atlas apply .atlas/plans/item-104.plan.json --sha256 9f4c...b21a
+Atlas's other half is strictly read-only: it gathers environment metadata and counts (never customer record data), lets you scope down to a single app or solution, and produces separate outputs aimed at developers, functional consultants and non-technical readers. I wrote up the thinking behind that split in [One estate model, three audiences: rethinking takeover reports](/articles/platform-neutral-discovery-and-takeover-reports).
 
-# 4. Run live checks in the real model-driven app, then record the environment into Git
-atlas test && atlas sync
+### Experiments around the CLI
 
-# 5. Pack and deploy a managed release with environment deployment settings
-atlas release prod --version 1.4.0 --yes
-```
+Around the core CLI, I've also experimented with a few companion pieces:
 
-What each stage actually proves on Dataverse:
-
-- **Apply matches the reviewed plan.** `plan` writes a plan file bound to the target's environment key, its last-known stamp, and the SHA-256 hashes of any built code artifacts. `apply` takes that file and its SHA-256 hash, re-checks the environment inside the lock, and refuses if the plan was re-pointed, an artifact changed, or the environment moved on.
-- **Code lane by content hash.** Dataverse doesn't let you change a plug-in package's version in place, so Atlas compares packages by content hash, uploads PCF controls individually via temporary publisher-scoped solutions, and refuses classic non-package assemblies up front.
-- **Live browser tests in the real app.** `atlas test` drives Playwright against the actual model-driven app at configurable concurrency (default 3) — waiting for form-script handlers to finish loading before interacting, handling post-save form redraws, capturing unexpected script-error dialogs, and keeping traces git-ignored so session cookies are never committed. On a 42-check test suite against a live dev org, all 42 checks passed three times in a row.
-- **Solution sync without SolutionPackager.** `atlas sync` exports the unmanaged solution via the async export API and unpacks it directly into the repository alongside `.atlas/state/<target>.json`, skipping the export entirely when nothing has changed since the last stamp.
-- **Managed releases without stored secrets.** `atlas release` installs or stages-and-upgrades managed solutions using Microsoft's deployment settings files, signing in via the Azure CLI locally or secretless workload identity federation in Azure DevOps pipelines.
-- **One writer per environment.** An OS-level file lock keyed by normalised environment URL prevents two agents — or me and an agent — from writing to the same place simultaneously across processes.
-- **Ordered lanes & safe cancellation.** Plans run in a fixed order — code, metadata, steps, then deletes in reverse — updates carry only what the intent file states, destructive operations require `--allow-delete`, and `Ctrl+C` stops cleanly between operations rather than mid-write.
-- **Strict config validation.** Unknown keys and secret-looking values in `atlas.yaml` are refused up front before any network call.
-
-### Read-only discovery, slicing & takeover reports
-
-When inheriting an undocumented system, delivery comes second — first you need to know what's actually there. Atlas now has two read-only verbs built on the same platform-neutral core:
-
-```bash
-# Discover an environment (GET-only transport — safe on production)
-atlas discover my-org --all
-
-# Cut an app-scoped slice with "why it's in the slice" paths, boundaries and overlaps
-atlas discover my-org --run latest --app example_assetmaintenance
-
-# Generate reports for three audiences from the saved estate
-atlas report my-org --for dev
-atlas report my-org --for fc --scope example_assetmaintenance
-atlas report my-org --for customer --check
-```
-
-- **Read-only by construction.** Every discovery request passes through a GET-only HTTP handler that refuses `POST`, `PATCH`, `PUT`, `MERGE` or `DELETE` before a byte leaves the machine. It records item counts only — never customer record data.
-- **Whole-environment + loose components.** On Dataverse, discovery reads solutions, publisher ownership, whole tables and their subcomponents, unmanaged layers over managed components, work created outside any solution, business rules, business process flows, cloud flows, scripts, and customer-owned plug-in code (decompiled with merged third-party libraries skipped and secret-looking strings redacted).
-- **Usage signals without reading data.** On by default (skippable with `usage: false`), discovery counts table rows (`RetrieveTotalRecordCount`), rows added in the last 90 days, empty custom columns (via ID-only `$top=1` probes so no field value is ever read), dormant cloud flows and views shown in no app — adding a "What's used" section to the Dev and FC reports plus `csv/usage.csv` so unused clutter is priced as removal rather than maintenance.
-- **App-first slicing.** Starting from an app or solution, Atlas follows references down to tables, forms, views, automation, code and roles — walking *through* platform tables like `account` to pick up custom columns and steps without claiming the platform table itself — and records the exact path explaining why each item is included, plus honest boundaries and overlaps across apps.
-- **Three audiences, zero LLMs in the CLI.** The **Dev** document (Markdown, HTML, PDF, CSV appendices and an interactive system map) is 100% deterministic. The **Functional Consultant (FC)** and **Customer** documents (Markdown, HTML and Word `.docx`) keep facts deterministic and leave SHA-256-fingerprinted **prose slots** for an agent skill to fill with explicit fact citations, verified by `atlas report --check`. I wrote up the full design and the SharePoint / Sage spike in [One estate model, two platforms, three audiences](/articles/platform-neutral-discovery-and-takeover-reports).
-
-Next on the roadmap (**Phase 6**) is packaging the delivery loop into versioned Azure DevOps and GitHub Actions pipeline templates: read-only PR plan comments, approval-gated `ship` stages that commit synced records back via PR, headless UI test sign-in, GitHub OpenID Connect (OIDC) authentication, and a Solution Checker static-analysis (SARIF) gate before managed releases.
-
-## Everything around the core
-
-### Read-only tools & health-check website
-
-`atlas tools` exposes provider-supplied read-only checks (including YAML FetchXML query tools such as failed/stuck system jobs, application users and users without roles) over the same GET-only transport, alongside `atlas commands --json` for structured discovery.
-
-The web UI — originally a Blazor site running nightly drift checks with Teams alerts — is moving onto a clean read-only v2 host (`atlas-web`) that links the rewritten packages directly. Every read runs as the site's application user and logs who triggered it; writes never happen in the browser and stay inside the delivery loop.
-
-### The MCP endpoint
-
-Read-only tools are exposed over the Model Context Protocol (MCP), so AI assistants — in an editor, in a terminal or in Teams — can inspect an environment directly instead of guessing at its shape.
-
-### The agent kit
-
-A companion plugin of skills, agents and commands takes a plain-language work item through story refinement, a dev build, a review and a draft PR — and now drives the takeover reporting slots too. Two guardrails keep it on a short leash:
-
-- **A guard hook** checks every command an agent tries to run. Agents can only reach environments I've pinned for them, and a project's own settings can narrow that list but never widen it.
-- **An OS-level sandbox** wraps every run, with network access limited to the pinned hosts, sign-in and package feeds.
-
-Over a series of hardening rounds, the kit went from 12 of 14 test items passing to 14 of 14 inside the sandbox, and the reviewer went from catching 13 to 28 of 30 deliberately planted bugs. [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs) covers how the cost per item came down.
-
-### Run logging
-
-Every target command (`check`, `build`, `plan`, `apply`, `test`, `sync`, `ship`, `release`) writes one structured JSON line to `.atlas/runs/runs.ndjson` and ships it (non-blocking, with a 2-second cap) to a self-hosted ingest API, stored in Postgres and shown across five Grafana dashboards: runs, applies, environments, and drill-downs into a single run or work item. Names are aliases and environment keys are hashed — no secrets or customer names ever leave the machine.
+- **A small read-only web UI & MCP layer** so common read-only checks don't always require opening a terminal.
+- **Sandboxed agent workflows** that test how far AI coding agents can get on synthetic Dynamics work items before they stall or get expensive ([Cutting AI agent runs down to size](/articles/agent-run-costs)).
+- **Simple local run logging** so I can see which commands are slow, noisy or failing instead of guessing.
 
 ## The plug-in step gap
 
-One of the odder things about Dataverse is that you can't fully register a plug-in from the product itself.
+One of the main reasons I kept pushing on a custom CLI is a gap in Microsoft's own Dynamics 365 tooling: you still can't fully register a new plug-in from the maker portal or cross-platform CLI alone.
 
-A plug-in on its own does nothing. It needs **steps**: records that say "run this class on Update of Account, PreOperation, synchronously, only when these columns change", plus any pre- or post-images it reads. Out of the box, here's what the official tooling gives you:
+A plug-in assembly does nothing without **steps** telling Dataverse which table, message and stage should trigger it. Out of the box:
 
-- **The maker portal** lets you add a plug-in assembly to a solution and add steps that *already exist*. As far as I can find in Microsoft's documentation, there's no way to create a new step there.
-- **The Power Platform CLI** has `pac plugin init` to scaffold a project and `pac plugin push` to upload code. But `push` needs the ID of an assembly or package that's already registered, so it only updates code — it doesn't create assemblies, steps or images.
-- **The Plug-in Registration Tool** is the route Microsoft's docs point to. It's Microsoft's own, but it's a separate Windows-only desktop app (launched with `pac tool prt`, which is itself only available in the Windows build of the CLI). It also always registers into the system Default Solution — you then have to add each step to your own solution by hand, because adding the assembly doesn't bring its steps with it.
-- **Visual Studio's Power Platform Tools** extension can register steps too, but that's Visual Studio on Windows again.
+- **The maker portal** can add existing steps to a solution, but doesn't let you register new ones.
+- **The Power Platform CLI (`pac plugin push`)** updates code for an already-registered assembly or package, rather than registering new steps from scratch.
+- **The Plug-in Registration Tool** and **Visual Studio** both work well, but they are Windows-only desktop tools and click-driven rather than reviewable in a pull request.
 
-In practice, most people end up using the Registration Tool or a community tool like XrmToolBox — both Windows, both clicking through dialogs, and neither leaving anything you can review in a pull request. On a Mac, or in a build pipeline, there's no first-party option at all.
+Under the hood, steps and images are just Dataverse rows (`sdkmessageprocessingstep` and `sdkmessageprocessingstepimage`), so declaring them alongside the code in Git and letting a cross-platform CLI sync them through the SDK solves both macOS development and PR reviews in one go.
 
-### How Atlas handles it
+## Guardrails I try to keep in code
 
-Under the hood, a step is just a row in the `sdkmessageprocessingstep` table, with images in `sdkmessageprocessingstepimage`. Anything that can call the Dataverse SDK can create them. So Atlas treats steps as source code:
+Most of the safety rules exist because I either made the mistake once or worried I eventually would:
 
-- Steps and images are declared in a **registration file** in the repo, right next to the plug-in classes they belong to.
-- Deploying uploads the plug-in package (by content hash), creates or updates each step and image through the Web API, and adds them to the right solution — no Default Solution clean-up afterwards.
-- Unchanged steps are **skipped**, so a re-run is cheap and safe.
-- Removed steps are **pruned** in reverse dependency order: steps go first, then the class. (An earlier version did it the other way round, and the clean-up failed because Dataverse won't remove a class that still has steps pointing at it.)
-- Because the registration is written down, offline checks catch what's easy to miss in a dialog: **filtering attributes** on every Update step, and an intentional execution order rather than the default.
+- **No silent writes.** Applying changes requires an explicit review step or confirmation.
+- **Read-only stays read-only.** Discovery and inspection paths are restricted to read operations and avoid pulling customer record values.
+- **No secrets in project config.** Credentials come from local CLI sign-in rather than files that can end up committed to Git.
+- **Never full-import unmanaged solutions into dev** when a targeted update will do, and keep live test data clearly tagged and cleaned up afterwards.
 
-A typical step declaration sits alongside the plug-in project and reviews cleanly in any PR:
+## Lessons from building it
 
-```yaml
-assembly: Example.Plugins
-solution: ExampleCore
-steps:
-  - type: Example.Plugins.ValidateBudgetPlugin
-    message: Update
-    entity: example_project
-    stage: PreOperation
-    mode: Synchronous
-    rank: 10
-    filteringAttributes:
-      - example_budget
-      - example_spent
-    images:
-      - name: PreImage
-        alias: PreImage
-        type: PreImage
-        attributes:
-          - example_budget
-          - example_spent
-```
-
-It runs the same on macOS, Windows or a pipeline agent, and every step change shows up as a diff in the PR.
-
-## Safety rules
-
-A few constraints are enforced in code rather than left to habit:
-
-- **Nothing changes an environment without approval.** `apply` needs a reviewed plan file (pinned by SHA-256) or an explicit `--yes`.
-- **Read-only means GET-only.** Tools and discovery run through a transport that refuses non-GET HTTP verbs before they leave the process, and never pull record data beyond counts.
-- **No secrets in config.** `atlas.yaml` rejects tokens, client secrets and connection strings up front — signing in via `az login` locally or secretless workload identity federation in CI.
-- **Never a full solution import into dev.** Dev changes go in piece by piece; managed solutions only flow forward through `atlas release`.
-- **Clean test hygiene.** Live tests tag synthetic rows clearly, delete them after every run, and keep browser traces git-ignored so session cookies never leak.
-
-## Notes from building it
-
-- **Log costs before optimising.** Recording token usage per work item made the waste obvious straight away and brought runs down from about $3.65 to $0.38 each.
-- **Fix the tool's output, not the prompt.** Most wasted agent calls came from output that left a gap — a silent skip, a hint with no file path, a warning that was actually expected.
-- **Git history beats line blame for config ownership.** When several tickets append to the same shared config file, line blame points at the wrong one. The commit that introduced the related class file is a much more reliable way to trace ownership.
-- **Playwright is faster than form-script loading.** In live model-driven app checks, driving fields immediately triggered `"Web resource method does not exist"` dialogs because the form's JavaScript library hadn't finished attaching yet. Waiting until every declared handler resolves on `window` eliminated the race completely.
-- **File locks behave differently across OSes.** On macOS and Linux, .NET surfaces a held lock as a raw `errno` (`35` on macOS, `11` on Linux) rather than Windows' sharing- and lock-violation codes, which took some digging to catch.
-- **Keep LLMs out of the CLI.** Deterministic facts and SHA-256-hashed prose slots mean the CLI stays fast, offline-testable and repeatable, while an agent fills the human-readable narrative and `atlas report --check` proves nothing was invented or went stale.
-- **Leave the desktop UI until last.** I built a desktop front end that generated forms straight from `atlas commands --json`. It worked, but it duplicated effort better spent on the read-only web UI, so I retired it.
+- **Measure before optimising.** Logging how long deploys took — and what agent experiments actually cost — showed that my first guesses about bottlenecks were usually wrong.
+- **Clear error messages matter more than clever features.** Most friction came from vague output that didn't say which file failed or what to do next.
+- **Keep AI out of deterministic tools.** Keeping the CLI deterministic and treating AI-written narrative as a separate, checkable step makes everything much easier to trust and debug.
+- **Know when to drop a side track.** I built a small desktop UI wrapper around the CLI at one point. It worked, but maintaining a second front end wasn't worth the effort, so I retired it.

@@ -1,6 +1,6 @@
 ---
-title: "Cutting AI agent runs from $3.65 to $0.38 per work item"
-description: "How I measured where an agent delivery loop for Dynamics 365 spent its money and time, and the changes that brought each work item down to cents and a few minutes."
+title: "What actually made my AI agent experiments so expensive (and how I cut the waste)"
+description: "Notes from logging an experimental agent loop on synthetic Dynamics 365 test items: where the hidden token cost came from, why vague tool output burned the most turns, and where real-world work is still hard."
 pubDate: 2026-11-26
 category: Deep Dive
 tags: [ai-agents, dynamics-365, tooling, cost, automation]
@@ -12,202 +12,78 @@ draft: false
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-For a few weeks I've been testing an agent loop that takes a plain-language work item and carries it through to a draft PR on a Dynamics 365 dev environment. The first runs worked, which was the exciting part. They also cost **$3.65 per work item**, which was not.
+Over the last few weeks I've been experimenting with a small, sandboxed agent loop against throwaway Dynamics 365 test backlogs — seeing how far an AI coding tool can get taking a simple work item through to a draft pull request on a dev environment.
 
-That isn't much for one item. But the whole point was to run a loop like this on every small change, and at that price it was never going to be used routinely. This is how I got it down to **$0.38**, and later to a few cents for simple items, and what I learned about where agent cost actually comes from.
+Getting the first test runs to finish at all was fun. Looking at the bill afterwards — around **$3.65 per tiny test item** — was a reality check.
 
-## The loop
+For a one-off experiment that's fine, but for small routine changes it didn't make sense. Logging where the tokens and time were actually going brought simple test items down to roughly **$0.38** (and less on basic metadata changes). More importantly, it showed me how much of my early cost had nothing to do with "needing better prompts".
+
+> **Honest caveat up front:** all of these numbers come from small, tidy synthetic test backlogs on a personal dev org. Messy real-world tickets with ambiguous requirements, legacy customisations and half-documented side effects are still a completely different story and trip agents up easily.
+
+## The rough shape of the loop
 
 <Excalidraw
   src="/diagrams/agent-cost-loop.svg"
   fig="DIAG-01"
-  alt="Four-step sandboxed agent delivery loop and cost reduction from $3.65 down to roughly $0.05 per work item"
-  caption="Each work item runs through four headless steps inside an OS-level sandbox. Moving deterministic work into the CLI, stripping context baggage and right-sizing models cut cost by more than 90%."
+  alt="Simple four-stage sandboxed experiment loop showing cost falling once context bloat, model defaults and repetitive tool calls were fixed"
+  caption="Most of the early spend wasn't model 'thinking' — it was hidden context loaded on every turn, oversized default models, and mechanical steps the CLI should have handled itself."
 />
 
-Each work item goes through four steps, each one a separate headless agent run:
+Each test item went through four separate headless stages inside a local OS sandbox (restricted to a single disposable dev org):
 
-1. **Refine.** Turn the plain-language request into a user story with acceptance criteria, open questions, a short design note and a **change file**: a YAML description of the tables, columns, form fields and views the item needs.
-2. **Build to approval.** Create a branch, check the change file and do a dry run against dev, then stop once for approval. That stop is where it says what will be permanent once applied, such as logical names, column types and choice values.
-3. **Build after approval.** Apply the change to dev, sync the solution back into source control, bump the version, run the PR checks and commit.
-4. **Review.** Read the diff and the PR check output, and bring in plug-in or Power Apps Component Framework (PCF) reviewers only if C# or PCF code changed.
+1. **Refine** — turn a plain-language note into clearer acceptance criteria and a structured plan of what needs changing.
+2. **Dry run to approval** — check the plan against dev and pause once for a human check before anything permanent (like logical names or column types) is created.
+3. **Apply and sync** — push the change to dev, pull the updated state back into Git, and run local checks.
+4. **Review** — read the diff and check output to spot obvious mistakes before opening a draft PR.
 
-All of it runs against throwaway test backlogs, such as asset maintenance, equipment loans and visitor management, with mistakes deliberately planted for the reviewer to find. That gives me a fixed answer key: I know exactly what a good review should catch.
+## Measure before guessing
 
-## Measure first
+My first instinct was to fiddle with prompts. Luckily I started logging token usage, cost and timings per stage first — because the breakdown immediately showed three much duller problems:
 
-The first thing I did was stop guessing. Every run now records its cost and timings, step by step, into a small self-hosted log (one JSON line per run, stored in Postgres and shown in Grafana):
+- **Every call started heavy.** Before the agent had done anything useful, each turn was paying for tens of thousands of tokens of baggage: my personal plugins, global instruction files pointing at personal notes, and definitions for tools the step never even used. Multiply that across dozens of turns and it adds up fast.
+- **Unset defaults picked the biggest model.** Two stages didn't have a model explicitly configured, so they quietly defaulted to the most expensive tier without me realising.
+- **Most tool calls were mechanical busywork.** Looking up `--help`, retrying syntax, or stitching together multi-step commands one turn at a time was work a deterministic CLI command should have done in one go, not an LLM across a dozen turns.
+- **Blocked retries leaked money.** A small allow-list mismatch caused early runs to get blocked mid-way and restart from scratch — burning a couple of dollars before I spotted it in the logs.
 
-```json
-{
-  "workItem": "104",
-  "step": "build-after-approval",
-  "model": "mid-tier",
-  "turns": 14,
-  "inputTokens": 182400,
-  "cachedTokens": 149200,
-  "outputTokens": 3120,
-  "costUsd": 0.28,
-  "modelMs": 31400,
-  "toolMs": 96800,
-  "outcome": "ok"
-}
-```
+## What actually moved the needle
 
-Breaking the $3.65 down showed this:
+Working through the logs in small rounds made far more difference than prompt tweaking:
 
-| Step | Cost | Notes |
-|---|---|---|
-| Refine | $0.15 | |
-| Build to approval | $0.66 | ran on the largest model |
-| Build after approval | $2.29 | 44 turns |
-| Review | $0.55 | ran on the largest model |
-| **Total** | **$3.65** | |
+1. **Strip headless runs down to the bare minimum.** Turning off personal plugins, personal instruction files and unused tools cut a huge chunk off every single turn.
+2. **Pick a model intentionally per stage.** Using smaller models for straightforward structured checks and saving larger models for actual code changes dropped cost dramatically without hurting quality on simple test items.
+3. **Use one approval stop instead of several.** Every pause-and-resume reloaded context; consolidating checks into a single review gate saved both tokens and friction.
+4. **Move deterministic work into the CLI.** Validation, applying changes and syncing state don't require judgement. Wrapping repetitive sequences into single CLI commands replaced dozens of back-and-forth turns.
 
-The cost of a step is roughly **turns × context per call × model price**. All three were too high.
+Between those changes, the test runs dropped from **$3.65** down to around **$0.97** after the first pass, and roughly **$0.38** once deterministic steps moved into the CLI.
 
-### Every call started heavy
+## Wall-clock time wasn't mostly the model
 
-Before the agent had done anything, every single call carried around **58k tokens** of context:
+Once cost came down, I expected the model to be the main bottleneck on speed. Splitting transcripts into "waiting on the model" versus "waiting on tools and Dataverse" showed the opposite: the model was only about a quarter to a third of total run time.
 
-- About 15k from my own user-level plugins and skills, which load for every session on my machine, whether a headless build needs them or not.
-- About 9k from a 23 KB instructions file that the CLI generated into each project.
-- Tool definitions for tools the step never used.
+The rest was Dataverse latency, solution exports, and small silly waits in my own scripts (like fixed sleep timers and shell timeouts that made the agent sit around polling). Fixing those sped runs up far more than switching models.
 
-Multiply that by every turn of every step, and it adds up quickly.
+## Interrupted runs cost more than slow steps
 
-### Two steps were on the wrong model
+The single biggest waste wasn't a slow command — it was **runs that gave up halfway through**.
 
-Two steps had no model set, so they quietly fell back to the largest and most expensive one. Nobody chose that; it was just the default.
+Several early runs paused because a dev sync picked up a tiny unrelated difference from the environment, and the agent sensibly stopped to ask what to do. In an unattended test run, that throws away the whole attempt. Scoping commits strictly to the files changed by that item stopped unrelated environment noise from derailing runs.
 
-### Most calls were mechanical
+## The biggest lesson: fix the tool's output, not the prompt
 
-In a typical build, around **40 of 56 calls** were busywork rather than judgement: looking up `--help` text, retrying a formula column until the syntax was accepted, exporting form XML, editing it and putting it back. That's work a tool should do in one command, not an agent in a dozen turns.
+Almost every loop of wasted turns I watched in the logs came from **my own CLI output leaving a gap**:
 
-### Blocked reruns
+- A command silently skipped generating a file, so the agent spent five turns hunting for it.
+- A check suggested updating a file without naming the path, so the agent guessed wrong and looped.
+- A dry-run warning sounded like a fatal error, triggering unnecessary rebuilds.
+- A parser error didn't print the filename, so the agent burned a dozen turns running `git diff` and `grep`.
 
-One more, smaller leak: a mismatch between how the allow-list named the CLI and how the agent called it meant some runs were blocked and re-run from scratch. That added about $2 before I noticed.
+Making each CLI message state clearly what happened, which file was involved, and what to run next cut wasted turns roughly in half — with zero prompt changes. I wrote up those examples separately in [What I changed in my CLI output for AI agents](/articles/designing-cli-output-for-ai-agents).
 
-## Round one: $3.65 → $0.97
+## What I'd keep in mind next time
 
-The first round went after the obvious waste:
-
-- **Strip headless runs back to what they need.** Excluding my personal plugins and Model Context Protocol (MCP) tools from headless runs took about 40% off every step.
-- **Set a model on every step on purpose.** A mid-size model became the default for building.
-- **One approval gate per item.** Earlier versions stopped and resumed several times per item. Each resume reloaded context, so one stop is cheaper as well as easier to use.
-
-The build-after-approval step went from 44 turns to 14, and from $2.29 to $0.50.
-
-## Round two: $0.97 → $0.38
-
-The second round moved work out of the agent and into the CLI:
-
-- **Refine drafts the change file.** The structured part of the work is decided once, up front, in a small YAML format a tool can validate and apply deterministically:
-
-```yaml
-workItem: "104"
-tables:
-  - logicalName: demo_asset
-    columns:
-      - logicalName: demo_nextservicedate
-        displayName: "Next Service Date"
-        type: dateOnly
-      - logicalName: demo_status
-        displayName: "Asset Status"
-        type: choice
-        options:
-          - { label: "In Service", value: 100000000 }
-          - { label: "Due Maintenance", value: 100000001 }
-          - { label: "Retired", value: 100000002 }
-    forms:
-      - name: "Information"
-        addFields: [demo_nextservicedate, demo_status]
-```
-
-- **A read-only `change check`** validates the file before anything touches dev.
-- **`change apply --finish`** applies the change, syncs the solution and bumps the version in one command, replacing a dozen agent calls with one.
-- **Smallest model for refine and review.** This was the change I was most nervous about. It was around ten times cheaper and still found **28 of the 30 planted bugs**: 10 of 10 in the solution, 10 of 11 in plug-ins and 8 of 9 in PCF.
-- **Reviews are diff-only**, and the plug-in and PCF reviewers only run when there's code to review. They stay on the mid-size model, because that's where the judgement is; a metadata-only review now costs about a cent.
-
-| Step | Start | Round 1 | Round 2 |
-|---|---|---|---|
-| Refine | $0.15 | $0.16 | $0.008 |
-| Build to approval | $0.66 | $0.16 | $0.08 |
-| Build after approval | $2.29 | $0.50 | $0.28 |
-| Review | $0.55 | $0.15 | $0.015 |
-| **Total** | **$3.65** | **$0.97** | **$0.38** |
-
-## Round three: trimming the context
-
-With the obvious waste gone, the fixed cost of each call started to matter:
-
-- **Only the tools a step uses.** Limiting headless runs to seven built-in tools removed about 21k tokens of unused tool definitions per call, taking a call from **36k to 15k tokens**.
-- **No personal instructions in headless runs.** Every step had been reading my own global instructions file, which pointed it at a 47 KB index of my notes. Excluding it cost nothing and saved a lot.
-- **Feed the agent its context directly.** Instead of each step re-reading the work item and re-running a solution digest, the script now puts the item, the refined story, the change file and digests of only the tables it names into the prompt. That's about 11k characters for a two-table item.
-
-After this round a metadata-only item cost about **$0.14**, and a plug-in item **$0.27–0.32**.
-
-## Time, not just money
-
-Once the cost was low, wall-clock time became the thing I noticed. And the model turned out to be a small part of it: only **20–35%** of a build was spent waiting for the model. The rest was tools and Dataverse.
-
-| Where the time went | Before | After |
-|---|---|---|
-| Solution sync (unmanaged + managed export) | 70–145 s | 27–40 s |
-| PCF deploy | ~152 s | ~10 s |
-| Build, metadata item | 145–256 s | 111–148 s |
-| Build, plug-in item | 256–517 s | 120–147 s |
-
-The sync was slow because it exported the unmanaged and managed solutions one after the other. Running both exports at the same time on two connections produced identical files in a fraction of the time. The PCF deploy now uploads only the control files that actually changed, as long as the control manifest's shape hasn't changed. The rest came from small things, such as a deploy that slept a fixed 60 seconds and a shell timeout that cut off a long command, so the agent then sat polling it for several calls.
-
-To find these, I split each step into **model time** and **tool time** from the run's transcript: the gap between a tool call and its result is tool time, and the rest is the model. A metadata item came to about 3m20s in total, and one command, applying the change, was 77–97 seconds of it. Dataverse's own latency also varies by ±20 seconds between runs, so I learned to judge timings over several items rather than one.
-
-## Losing an item costs more than a slow step
-
-The biggest waste wasn't any single slow step. It was **items that didn't finish**.
-
-Several runs stopped because the solution sync picked up a tiny, unrelated difference from dev, like a publisher name or a control's help text, and the agent quite reasonably paused to ask about it. In an unattended run, that's a whole item thrown away, plus the time to restart it.
-
-The fix was to make each run **commit only its own item's files** and set everything else aside, then merge back and restore dev's state afterwards. The first fully green run of the whole test backlog followed: **17 of 17 items** built, checked and merged.
-
-Running items side by side helped too. Each item gets its own clone, and only the parts that touch dev share a lock, because a sync pulls every unsynced change in the environment. A full test backlog went from about 23 minutes to 13½ at the same cost. On the later backlogs, items averaged around **four minutes and five cents each**, at roughly **17 items an hour** with six running at once.
-
-## Fix the tool's output, not the prompt
-
-The most useful lesson from all of this was where wasted calls really come from. Almost every time, it was **tool output that left a gap**:
-
-- **A silent skip.** A command scaffolded a new plug-in but only wrote a test stub in some projects, and didn't say so. The agent spent five calls looking for a file that was never created.
-- **A hint without a path.** The PR check's own "next step" hint suggested writing to a file, so the agent wrote it, read it back, amended the commit and ran the check again.
-- **An expected warning that looked like an error.** A dry run warned that a new plug-in class "isn't in the package", which is true until you build, so the agent ran an extra build to make the warning go away.
-- **An error with no location.** When two parallel items both appended to the same registration file, a merge left conflict markers, and the YAML error didn't name the file. The agent spent about twelve calls digging through Git to find it.
-
-None of these needed a better prompt. Each one needed the tool to say what it had done, or exactly what to do next:
-
-```text
-# Before: vague error → agent spends ~12 turns running git status/diff/grep
-Error: YAML parse error at line 42: unexpected token '<<<<<<<'
-
-# After: exact path + explicit remediation → resolved in 1 turn
-Error: Merge conflict markers found in plugins/steps.yaml (line 42).
-Next:  Resolve the conflict markers in plugins/steps.yaml, then re-run `change check`.
-```
-
-After those fixes, plug-in planning went from **24 turns to 13**, and the heaviest plug-in builds from around 30 calls to about 10. Refine is now two tool calls plus the reply.
-
-It changed how I write CLI output in general. I now ask of every message: if an agent reads only this, does it know the next step without guessing?
-
-## What I'd tell anyone starting out
-
-- **Log cost per step from day one.** Without the breakdown I'd have tuned prompts and never found the 58k tokens of baggage.
-- **Check what loads before the agent does anything.** User-level plugins, instruction files and unused tool definitions are paid for on every call.
-- **Pick a model for every step.** Defaults quietly pick the most expensive one.
-- **Small models are better than I expected** at structured work with a clear answer key, as long as you measure it.
-- **Move anything deterministic into a tool.** If it doesn't need judgement, it shouldn't cost a turn.
-- **Optimise for finished items, not fast steps.** One lost item costs more than any slow step.
-- **Watch for cumulative numbers.** Resumed sessions reported their cost for the whole session so far, not the step, so my early "build" costs quietly included the planning. Check what a number actually measures before you optimise against it.
-
-## What's next
-
-Plug-in planning is now the most expensive part of an item, so that's where I'm looking next. I'm also working on a planning step that reads a whole backlog, works out which items depend on which, and runs them in waves, so a failure only holds back the items that depend on it.
-
-Everything here runs inside an OS-level sandbox, with network access limited to the environments I've pinned for it. Cheap is only useful if it's also safe to leave running.
+- **Log cost and timing from day one.** Without numbers, I would have spent days tweaking prompts while paying for hidden context baggage on every turn.
+- **Check what loads before turn one.** Personal plugins, global notes and unused tools quietly tax every headless call.
+- **Don't let defaults choose your model tier.**
+- **Move anything deterministic into plain code.** If a step doesn't need judgement, it shouldn't cost an LLM turn.
+- **Double-check what your metrics count.** Early on, resumed sessions reported cumulative cost for the whole session rather than just that step, which skewed my first breakdown until I caught it.
+- **Treat synthetic benchmarks with scepticism.** Clean test backlogs are great for debugging cost leaks and guardrails, not proof that an agent can handle messy production work unattended.

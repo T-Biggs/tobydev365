@@ -19,39 +19,38 @@ import { withBase } from '@/utils/url';
     <div class="prose prose-drafting max-w-none">
       <h2>Hi, I&apos;m Toby</h2>
       <p>
-        I&apos;m a pro-code Dynamics 365 and Power Platform developer in the UK. Most weeks I&apos;m working across several customer environments at once: plug-ins, Power Pages portals, ERP integrations and support investigations.
+        I&apos;m a Dynamics 365 and Power Platform developer in the UK, nearly nine years in the role. Most weeks are a mix of plug-ins, Power Pages portals, ERP integrations and support investigations.
       </p>
       <p>
-        Jumping between different setups keeps things interesting. Usually the best part of the week is digging into something odd until it actually makes sense.
+        This site is mainly my public notebook of things that worked (and a few that didn&apos;t) rather than a set of textbook rules.
       </p>
 
-      <h2>How I work</h2>
-      <p>A few habits I&apos;ve settled into over time:</p>
+      <h2>A few habits I&apos;ve picked up</h2>
+      <p>Nothing revolutionary — just things that have saved me time after getting them wrong first:</p>
       <ul>
-        <li><strong>Code over clicking.</strong> I&apos;d rather write a C# plug-in or a Custom API than maintain a large cloud flow. Power Automate is handy for approvals and Teams notifications, less so for anything that needs to be transactional.</li>
-        <li><strong>Source control first.</strong> Vendor designers are fine for importing into, not for authoring in. If a change can&apos;t be reviewed as a Git diff, I try to move it out into code.</li>
-        <li><strong>.NET and TypeScript.</strong> Early-bound C# on the server side, and TypeScript with <code>@types/xrm</code> for form scripts, bundled per form.</li>
-        <li><strong>Work with the platform.</strong> Use what Dataverse already provides before inventing a workaround, and stick to real source data rather than making up placeholder values to keep a sync happy.</li>
-        <li><strong>Small experiments.</strong> Changing one thing at a time in a disposable environment beats guessing against a shared one.</li>
-        <li><strong>Automate the repeat jobs.</strong> Most of the tools on this site started because I got tired of running the same manual steps.</li>
+        <li><strong>Reach for the right tool for the job.</strong> Power Automate is great for approvals and notifications, while C# plug-ins or Custom APIs are usually easier to live with when logic gets complex or needs to stay transactional.</li>
+        <li><strong>Keep changes in source control where practical.</strong> Whenever a change can live as plain text in Git instead of buried inside a UI designer, future-me is always grateful when something breaks.</li>
+        <li><strong>Work with the platform first.</strong> Use what Dataverse already gives you before inventing a custom workaround, and stick to real source data rather than making up placeholder values to keep an integration happy.</li>
+        <li><strong>Test one thing at a time.</strong> Small experiments in a throwaway environment beat guessing against a shared one.</li>
+        <li><strong>Automate the repeat jobs.</strong> Most of the personal tools on this site started because I kept repeating the same tedious manual steps and wanted to see if I could script them instead — often building and iterating alongside AI coding tools to learn faster and see where they fall short.</li>
       </ul>
 
-      <h2>Current focus</h2>
+      <h2>What I&apos;ve been tinkering with</h2>
       <ul>
-        <li><strong>Platform-neutral delivery &amp; discovery tooling in .NET:</strong> schema and code as intent files, SHA-256-pinned plans, live model-driven app checks, and read-only takeover reports across Dataverse and SharePoint.</li>
-        <li><strong>AI agents on real tickets:</strong> taking a work item through to a draft PR while tracking what each run actually costs.</li>
-        <li><strong>Legacy integration formats:</strong> reverse-engineering export formats so repetitive tasks can be generated from code.</li>
-        <li><strong>Power Pages security:</strong> auditing table permissions, Web API settings and sign-in config where mistakes tend to stay hidden.</li>
+        <li><strong>Personal Dataverse CLI tooling:</strong> small .NET tools for safer dev checks, read-only environment discovery, and taking the repetition out of everyday admin jobs.</li>
+        <li><strong>AI coding loops on test backlogs:</strong> experimenting with how far agent workflows can go on real-looking Dynamics work items, what they cost, and where they still trip up.</li>
+        <li><strong>Legacy integration formats:</strong> figuring out safer ways to maintain repetitive tasks in older on-premises tools without clicking through dozens of dialogs by hand.</li>
+        <li><strong>Power Pages security checks:</strong> getting better at spotting the quiet configuration mistakes that tend to build up over time.</li>
       </ul>
 
       <h2>Setup</h2>
       <p>
-        Day to day I work on a MacBook Pro (M4 Pro), with a Windows desktop for the tools that still only run on Windows and a headless Mac mini running Docker and overnight agent jobs. Most of what I pick up goes into an Obsidian vault first, and the posts here grow out of those notes.
+        Most of my week happens on a Mac, with a Windows machine on standby for the Dynamics and legacy tools that still only run on Windows. Notes go into an Obsidian vault first while I&apos;m working through something, and the posts here are tidied-up versions of those notes.
       </p>
 
       <h2>About the site</h2>
       <p>
-        Half of this is a reference for myself so I don&apos;t have to re-debug the same issue six months later. If a write-up saves someone else an afternoon, that&apos;s a bonus.
+        Half of this is a reference for myself so I don&apos;t have to re-debug the same issue six months later. Nothing here is meant to be the final word on how to do things — if a write-up saves someone else an afternoon, that&apos;s a bonus.
       </p>
 
       <h2>Disclaimer</h2>
@@ -80,18 +79,30 @@ import { withBase } from '@/utils/url';
         </a>
       </div>
       <div>
-        <div class="font-mono text-[11px] uppercase tracking-widest text-[var(--cobalt)] mb-1">Code</div>
+        <div class="font-mono text-[11px] uppercase tracking-widest text-[var(--cobalt)] mb-1">Elsewhere</div>
         <p class="text-sm text-[var(--ink-muted)] mb-3">
-          Public tools and experiments live on GitHub.
+          Public tools on GitHub, and updates or a quick message on LinkedIn.
         </p>
-        <a
-          href={SITE.githubUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="font-mono text-xs font-semibold text-[var(--cobalt)] hover:underline"
-        >
-          GitHub Profile ↗
-        </a>
+        <div class="flex flex-wrap items-center gap-4">
+          <a
+            href={SITE.githubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-mono text-xs font-semibold text-[var(--cobalt)] hover:underline"
+          >
+            GitHub ↗
+          </a>
+          {SITE.linkedinUrl && (
+            <a
+              href={SITE.linkedinUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="font-mono text-xs font-semibold text-[var(--cobalt)] hover:underline"
+            >
+              LinkedIn ↗
+            </a>
+          )}
+        </div>
       </div>
     </div>
   </section>
