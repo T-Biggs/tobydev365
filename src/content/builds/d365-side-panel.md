@@ -25,7 +25,7 @@ Instead of handling separate logins or storing tokens, the side panel injects sm
 
 ## What it covers
 
-Four tabs handle most day-to-day consulting and dev triage:
+Four tabs handle most day-to-day dev and support work:
 
 - **Form:** Toggle logical names, unlock read-only fields, show hidden fields and sections, highlight unsaved changes, copy record/table GUIDs, jump straight to the form editor, open records by GUID, and launch Microsoft's URL debug flags.
 - **Record:** Inspect raw and formatted field values, columns, choices, audit history, and active processes for the open record.

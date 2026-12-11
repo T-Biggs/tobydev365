@@ -3,9 +3,9 @@ export const SITE = {
   tagline: 'Practical write-ups, tools and lessons from Dynamics 365, Dataverse and .NET projects.',
   author: 'Toby',
   location: 'UK',
-  role: 'Dynamics 365 Functional Consultant & Developer',
+  role: 'Dynamics 365 & Power Platform Developer',
   description:
-    'Practical notes and tools by Toby, a UK-based Dynamics 365 Functional Consultant and Developer with nearly nine years in the platform. Covering Dataverse, Power Pages, ERP integrations, ALM and dev tooling.',
+    'Practical notes and tools by Toby, a UK-based Dynamics 365 and Power Platform developer with nearly nine years in the platform. Covering Dataverse, C# / .NET, Power Pages, ERP integrations, ALM and dev tooling.',
   githubUrl: 'https://github.com/T-Biggs',
   linkedinUrl: 'https://www.linkedin.com/in/toby-biggs-a391075b/',
   email: '',

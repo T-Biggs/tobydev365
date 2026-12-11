@@ -17,7 +17,7 @@ When you hit that wall, the natural developer instinct is to decode the entire b
 
 Proprietary task exports carry twenty years of accumulated internals: custom headers, internal table-of-contents indexes, nested compression streams, and serialised vendor objects full of version-sensitive flags and canvas layout metadata.
 
-If you generate a file from scratch and get a single undocumented byte wrong, the importer rarely tells you why — you either get a cryptic error code on import, or worse, it imports fine and crashes the designer when a support consultant opens a step three months later.
+If you generate a file from scratch and get a single undocumented byte wrong, the importer rarely tells you why — you either get a cryptic error code on import, or worse, it imports fine and crashes the designer when someone opens a step three months later.
 
 ## What works: patch only what you author
 

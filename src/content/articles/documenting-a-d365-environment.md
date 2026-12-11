@@ -63,7 +63,7 @@ GET /api/data/v9.2/msdyn_componentlayers?$filter=msdyn_componentid eq <component
 
 One of the most useful additions came straight from a common release-day question: *"why are there active unmanaged layers sitting on top of our managed solution in test or prod?"*
 
-Comparing the active unmanaged layer against the managed base turns raw layer data into a clear verdict for functional consultants and developers alike:
+Comparing the active unmanaged layer against the managed base turns raw layer data into a clear verdict instead of guesswork:
 
 | What changed in the unmanaged layer | Verdict | What to do |
 |---|---|---|

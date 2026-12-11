@@ -14,7 +14,7 @@ import Excalidraw from '@/components/Excalidraw.astro';
 
 When you inherit an undocumented Dynamics 365 system — built up over years by different partners, contractors, and well-meaning admins — handing everyone one giant technical dump never actually helps.
 
-Sitting across both the functional consultant and developer sides makes the mismatch obvious right away. Three groups need three completely different answers from the exact same org:
+Anyone who has worked on a real Dynamics 365 handover sees the mismatch straight away. Three groups need three completely different answers from the exact same org:
 
 - **Developers** want exact logical names, unmanaged solution layers, plug-in execution order, decompiled custom code, and CSV appendices they can search.
 - **Functional consultants** want business processes in plain English, which tables actually have live data in them, where the risks and gaps sit, and what questions to take into the first customer workshop.
@@ -60,7 +60,7 @@ Clean test fixtures hide the messiest parts of Dataverse. Running discovery agai
 - **Whole-table solution entries hide their subcomponents.** Adding a table to a solution "with all components" (`rootcomponentbehavior = 0`) leaves only **one row** in `solutioncomponents` for the table itself — none of its columns, keys, forms, or views. On an early live test, discovery only found 15 of 98 expected components until we detected whole-table rows and walked their custom subcomponents directly (filtering out virtual companions like currency `*_base` columns). Conversely, shell references (`rootcomponentbehavior = 2`) don't own the table and shouldn't drag standard tables into custom ownership.
 - **Workflow definitions aren't uniform JSON.** Cloud flows and Business Process Flows share the same `workflow` table, and legacy definitions have quirks that crash strict parsers unless filtered carefully.
 - **Merged third-party libraries flood plug-in code inspection.** Decompiling a customer plug-in assembly with IL-merged dependencies dumps hundreds of third-party classes into the output unless known library namespaces are filtered out and anything looking like a secret is redacted.
-- **Raw choice integers don't help functional consultants.** Business rules and process conditions are far more readable once option numbers and schema names are resolved back to display labels at render time.
+- **Raw choice integers aren't readable.** Business rules and process conditions make far more sense once option numbers and schema names are resolved back to display labels at render time.
 
 ## Showing what's actually used (without pulling customer data)
 

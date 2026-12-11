@@ -11,7 +11,7 @@ draft: false
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-Bringing on-premises **Sage 200** customers, orders, and invoices into **Dynamics 365 Online** sounds straightforward on paper. In practice, the hard parts are half functional and half technical: modelling multi-company ERP customers cleanly in CRM, protecting live Sage users from SQL locks, handling intermittent links without duplicates, and keeping a commercial on-site integration tool maintainable.
+Bringing on-premises **Sage 200** customers, orders, and invoices into **Dynamics 365 Online** sounds straightforward on paper. In practice, the hard parts are rarely the field mappings: they're modelling multi-company ERP customers cleanly in CRM, protecting live Sage users from SQL locks, handling intermittent links without duplicates, and keeping a commercial on-site integration tool maintainable.
 
 Here is what ended up working on a real multi-company Sage 200 sync — including the mistakes we caught early.
 
@@ -31,7 +31,7 @@ Setting three simple rules before writing any SQL or CRM schema saved a huge amo
 
 1. **Never write to Sage.** Sage is the financial system of record. No database triggers, no SQL Change Tracking, and no helper tables inside Sage's own databases — anything touching Sage's schema becomes a headache at the next ERP upgrade.
 2. **Only send real source data to Dynamics 365.** If Sage has a value, send it as it is; if it doesn't, leave the field blank. On an early test load I added a company prefix to account numbers to keep them tidy and unique across companies — it looked clean, and it was wrong because Finance couldn't match those numbers back to Sage. We wiped the batch and reloaded with the real account codes.
-3. **Sign off the awkward mapping rules before building.** Every open functional question (which company owns the parent Account, how cross-company links work, what happens to dormant accounts) went into a short decisions sheet with a proposed default and an agree/change column before build started.
+3. **Sign off the awkward mapping rules before building.** Every open mapping question (which company owns the parent Account, how cross-company links work, what happens to dormant accounts) went into a short decisions sheet with a proposed default and an agree/change column before build started.
 
 ## Modelling multi-company Sage accounts in Dynamics 365
 
@@ -76,7 +76,7 @@ Running a full extract on a coarse schedule felt slow once we saw the change che
 - When something moved, the stored procedure pulls from the stored watermark with a small overlap window, guarded by a **SQL application lock (`sp_getapplock`)** so two scheduled runs can never step on each other.
 - **A nightly full extract still runs as a safety net.**
 
-That nightly safety net turned out to be essential for a functional reason that's easy to overlook: **overdue balances change simply because a due date passes**, even though nobody opened or edited the record in Sage — so no modified timestamp moves. Without a periodic full pass through the hash check, customer overdue balances in Dynamics would quietly drift out of date.
+That nightly safety net turned out to be essential for a reason that's easy to overlook: **overdue balances change simply because a due date passes**, even though nobody opened or edited the record in Sage — so no modified timestamp moves. Without a periodic full pass through the hash check, customer overdue balances in Dynamics would quietly drift out of date.
 
 ## Error handling: database first, email last
 
@@ -87,7 +87,7 @@ Moving error handling into the staging database works far better:
 1. **Store the real connector error text directly on the failed staging row** — never a generic *"failed"* flag.
 2. **Let individual bad rows fail without aborting the batch** by routing step errors to a dedicated mark-failed path.
 3. **Retry transient failures automatically** (for example, three times) before flagging a row as *needs action* for support.
-4. **Expose practical SQL monitoring views** answering what support and consultants actually ask: health per company and table, failed rows with exact errors, rows stuck for more than two hours with the reason (such as *"parent account not in Dynamics yet"*), mapping gaps, and last 24 hours of throughput.
+4. **Expose practical SQL monitoring views** answering what support actually needs: health per company and table, failed rows with exact errors, rows stuck for more than two hours with the reason (such as *"parent account not in Dynamics yet"*), mapping gaps, and last 24 hours of throughput.
 5. **Email only when action is needed** (active failures, overdue extracts, stuck queues), plus one predictable daily summary so you know monitoring is still running.
 
 One support pattern worth remembering: if an entire batch suddenly fails in the same second with **blank error messages**, it's almost never bad source data — it's usually the connector or Dynamics endpoint dropping out. Check for half-created records before retrying the lot.
@@ -96,7 +96,7 @@ One support pattern worth remembering: if an entire batch suddenly fails in the 
 
 A multi-entity sync inside a drag-and-drop designer quickly grows past 60 steps and 80 links. Maintaining that manually through modal windows invites copy-paste mistakes. Moving the authored SQL, scripts, and mappings into Git and generating the binary exports from a verified template — covered in [Patching a proprietary binary export format](/articles/patching-binary-export-formats) — turned dialog clicks into normal pull-request diffs.
 
-## Functional & technical gotchas that caught us out
+## Gotchas that caught us out
 
 - **Check dev source freshness first.** Early on, the development copy of Sage was weeks out of date and we lost hours chasing *"missing"* records that simply hadn't been created in that backup yet.
 - **Wiping Dynamics dev means resetting staging IDs too.** Clearing records in CRM without clearing the stored Dataverse GUIDs in staging makes the next run fail trying to update rows that no longer exist.

@@ -67,7 +67,7 @@ Two cross-platform `.NET` quirks only show up once the same tooling runs across 
 
 ## Switching cleanly between customer environments
 
-When you work across several clients in the same week — jumping from a functional workshop on one tenant straight into a dev deploy on another — the biggest risk isn't macOS, it's running a command against the wrong org. A simple terminal setup prevents almost every mistake:
+When you work across several clients in the same week — jumping from a support ticket on one tenant straight into a dev deploy on another — the biggest risk isn't macOS, it's running a command against the wrong org. A simple terminal setup prevents almost every mistake:
 
 - Name `pac` auth profiles consistently as `<client>-<env>` (for example `demo-dev`, `demo-test`).
 - Keep a small shell helper (`ppctx` / `ppwhere`) that switches your active profile, publisher prefix, and environment variables together — pulling secrets on demand from a password manager CLI instead of leaving `.env` files scattered on disk.

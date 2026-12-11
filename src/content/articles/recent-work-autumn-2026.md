@@ -24,7 +24,7 @@ To avoid hand-clicking 60+ steps in a drag-and-drop designer, we also kept the a
 
 Alongside client work, I ran controlled tests to see how far headless AI coding loops can get on synthetic Dynamics 365 test backlogs — and what they actually cost.
 
-Early runs worked on clean test items but came in around **$3.65 per item** due to hidden context baggage, default flagship models, mechanical CLI steps, and vague error messages. Logging every stage and tightening the CLI brought complex items down to **$0.38** (and simple metadata changes down to roughly **$0.05**), though messy real-world client requirements still need a human consultant and developer driving them. Full breakdown: [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs) and [Fix your CLI output before tweaking your prompt](/articles/designing-cli-output-for-ai-agents).
+Early runs worked on clean test items but came in around **$3.65 per item** due to hidden context baggage, default flagship models, mechanical CLI steps, and vague error messages. Logging every stage and tightening the CLI brought complex items down to **$0.38** (and simple metadata changes down to roughly **$0.05**), though messy real-world client requirements still need a developer driving them. Full breakdown: [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs) and [Fix your CLI output before tweaking your prompt](/articles/designing-cli-output-for-ai-agents).
 
 ## Power Pages security reviews
 
@@ -34,7 +34,7 @@ The pattern was familiar: almost every real risk came from small shortcuts stack
 
 ## Portal work & fair product licensing in Dataverse
 
-Working on customer portals and lightweight Dataverse product licensing also pushed one functional principle to the front: **fail gracefully on licence expiry**. If a licence lapses, blocking new writes with a clear message while still letting users view and export their own data is far fairer — and creates far better customer conversations — than locking a team out of their own records completely.
+Working on customer portals and lightweight Dataverse product licensing also settled on one clear rule: **fail gracefully on licence expiry**. If a licence lapses, blocking new writes with a clear message while still letting users view and export their own data is far fairer — and creates far better customer conversations — than locking a team out of their own records completely.
 
 ## Tooling clean-up & retiring a desktop UI
 
