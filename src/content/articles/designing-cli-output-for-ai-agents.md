@@ -1,6 +1,6 @@
 ---
-title: "CLI contracts for autonomous agents: eliminating retry loops through deterministic diagnostics"
-description: "Why wasted turns in autonomous coding loops stem from ambiguous CLI output rather than weak prompts—four concrete diagnostic failures, their exact fixes, and a machine-readable CLI design standard."
+title: "Fix your CLI output before tweaking your prompt"
+description: "Most wasted turns in headless coding-agent runs came from vague CLI messages I had written for myself, not weak prompts. Four real before-and-after fixes and practical CLI habits that help humans too."
 pubDate: 2026-12-02
 category: Tooling
 tags: [ai-agents, tooling, cli, automation, dotnet]
@@ -10,76 +10,76 @@ relatedBuild: atlas
 draft: false
 ---
 
-When an autonomous coding agent enters a twenty-turn retry loop, teams reflexively reach for prompt engineering—appending emphatic rules, adding negative constraints, or inflating system instructions.
+Whenever an AI coding agent went in circles for twenty turns during my Dynamics 365 backlog runs, my first reaction was always to edit the prompt — add another rule in capital letters, tell it not to guess, tell it to read the file first.
 
-Inspecting run transcripts consistently points to a different root cause: **human-centric CLI diagnostics that omit critical operational state**. When a tool author runs their own CLI, they silently bridge missing output using tribal memory—knowing which files a scaffold skips, which warnings are benign pre-build, and where a release note lives. A stateless agent (or a newly onboarded engineer) lacks that implicit context and pays a full discovery turn to verify every unspoken assumption.
+Reading through enough run transcripts proved most of those loops were my own fault — not because of the prompt, but because **my CLI output left out context I was quietly filling in from memory**.
 
-Treating CLI stdout, stderr, and exit codes as a formal **machine-readable API contract** eliminates more wasted tokens and latency than any prompt rewrite.
+When you run a tool you built yourself, you remember which files it skips and which warnings are harmless. An agent running headlessly — or another developer picking up your tool for the first time — doesn't have that memory, so it burns extra turns verifying every unspoken assumption.
 
-## Four diagnostic anti-patterns that trigger retry loops
+## Four CLI output mistakes that burned the most turns
 
-Each of the following failures appeared repeatedly in production-like delivery transcripts before the underlying tool contract was tightened.
+Every one of these came straight out of watching my own commands trip an agent up.
 
-### 1. Silent skips
+### 1. The silent skip
 
-A scaffold command generated a new C# plug-in class and conditionally generated a companion unit test stub—silently omitting the stub when no test project existed in the repository.
+A scaffold command created a new C# plug-in class, and in *some* project layouts it also generated a matching unit test stub — in others it skipped the stub without saying anything.
 
 ```text
-# Anti-pattern: omits conditional decision
+# Before
 Created plugins/ValidateOrderPlugin.cs
 Done.
 ```
 
-Expecting a test file and finding none, the agent burned five turns running `find`, inspecting `--help`, and verifying whether scaffolding had failed partially.
+The agent expected a test file, didn't see one, and spent five turns running `find`, checking `--help`, and trying to work out whether the command had half-failed.
 
 ```text
-# Contract-compliant: explicit create/skip accounting + next command
+# After
 Created: plugins/ValidateOrderPlugin.cs
 Skipped: test stub (no *.Tests.csproj found in repo)
 Next:    Register the step in plugins/steps.yaml, then run the check command.
 ```
 
-Making every skipped action explicit terminated the discovery loop immediately.
+One extra line stopped the guessing immediately.
 
-### 2. Actionable hints without canonical paths
+### 2. The hint without a file path
 
-A validation check emitted a polite reminder when documentation was missing: *"Add a short note explaining the schema change."* It omitted the exact target path.
+A validation check printed a polite reminder when a release note was missing: *"Add a short note explaining the schema change."* It didn't say **where**.
 
-The agent fabricated a plausible Markdown filename, amended the commit, re-ran validation, hit the identical warning, and looped. Emitting the exact expected repository path removed the ambiguity permanently.
+So the agent invented a Markdown filename, amended the commit, re-ran the check, saw the same warning, and started over. Printing the exact expected path in the warning fixed it permanently.
 
-### 3. Pre-condition states misclassified as warnings or errors
+### 3. The expected warning that sounded like a failure
 
-During a pre-compile dry run, static validation printed:
+During a dry run before compilation, a validation step printed:
 
 ```text
 Warning: Plugin class 'Example.ValidateBudget' was not found in the built package.
 ```
 
-Prior to `dotnet build`, that condition is completely expected. A human author ignores it; a conservative agent interprets the warning as a broken build artefact and executes redundant compilation cycles to clear it. Separating **"pending build"** (informational) from **"missing from compiled assembly"** (error) eliminated unnecessary rebuild loops entirely.
+Before `dotnet build` runs, that's completely normal. As the author, I'd shrug and carry on; the agent treated it like a broken build and ran redundant rebuilds trying to clear it. Splitting **"not built yet"** from **"missing after build"** stopped the wasted rebuilds straight away.
 
-### 4. Parse failures without file provenance
+### 4. The parse error with no filename
 
-When a parallel merge introduced Git conflict markers inside a YAML registration manifest, the parser surfaced only a line number:
+When a merge left Git conflict markers in a YAML file, the parser printed:
 
 ```text
-# Anti-pattern: agent spends ~12 turns running git status, git diff, and grep
+# Before (lots of git status / git diff / grep turns)
 Error: YAML parse error at line 42: unexpected token '<<<<<<<'
 
-# Contract-compliant: exact file, line, cause, and remediation → resolved in 1 turn
+# After (fixed in one turn)
 Error: Merge conflict markers found in plugins/steps.yaml (line 42).
 Next:  Resolve the conflict markers in plugins/steps.yaml, then re-run the check.
 ```
 
-Resolving those four classes of diagnostic ambiguity—without modifying a single prompt—cut wasted turns roughly in half on heavier plug-in delivery runs (detailed alongside unit-cost telemetry in [Unit economics and reliability of autonomous coding agents](/articles/agent-run-costs)).
+Fixing those four kinds of messages — without touching a single prompt — roughly halved the wasted turns on heavier plug-in runs (full breakdown in [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs)).
 
-## A standard contract for agent-ready CLIs
+## Practical CLI habits that help both agents and humans
 
-Designing CLI diagnostics for headless automation produces a direct bonus: tools become dramatically clearer for human engineers returning to them six months later or debugging a failed CI pipeline.
+The nice bonus is that clearer CLI output makes your tools much easier for colleagues — and future-you six months later — to use too:
 
-1. **Fail fast in non-interactive shells.** Blocking on `[y/N]` stalls CI runners and headless agents until timeout. Detect redirected `stdin`, abort immediately with a non-zero exit code, and print the exact non-interactive confirmation flag required.
-2. **Support `--json` as a first-class output mode.** Progress spinners, ANSI colour codes, and box-drawn tables degrade both log parsers and LLM token efficiency. Provide deterministic plain text by default and structured JSON via `--json`.
-3. **Account explicitly for every target: created, updated, skipped, or unchanged.** Silence forces verification calls; explicit state accounting with concise reasons eliminates guesswork.
-4. **Return structured, self-contained error payloads.** Every blocking failure should carry a stable error code, exact file path, line number (where applicable), human explanation, and deterministic next step:
+1. **Fail fast instead of hanging on interactive prompts.** Waiting on `[y/N]` stalls CI runners and headless agents until timeout. Detect redirected `stdin`, exit non-zero, and print the exact confirmation flag needed.
+2. **Offer `--json` alongside plain text.** Fancy tables and spinners look tidy in a terminal, but plain text and `--json` are far easier for both scripts and agents to parse.
+3. **Say what was created, skipped, and untouched.** Silence is ambiguous; printing `Skipped:` with a short reason removes the guesswork.
+4. **Put the file path, line number, and next step in errors.** Even a compact JSON error payload makes failures predictable:
 
 ```json
 {
@@ -92,12 +92,12 @@ Designing CLI diagnostics for headless automation produces a direct bonus: tools
 }
 ```
 
-5. **Enforce strict exit-code semantics.** Returning exit code `0` when a dry run or validation gate detected blocking defects breaks shell pipelines and misleads automated callers into proceeding with invalid state.
+5. **Return honest exit codes.** Returning `0` when a dry run found blocking issues hides failures from CI pipelines and tells callers it's safe to keep going.
 
-## The diagnostic review test
+## One quick check before merging any error message
 
-Apply one test before merging any new log line or error path into an internal engineering tool:
+Before leaving a log line or error in a CLI, ask one simple question:
 
-> *If a stateless caller reads strictly this message—with zero prior knowledge of the codebase—can it determine the exact file, failure class, and next command without issuing exploratory calls?*
+> *If someone (or an agent) reads only this message, with no memory of how the tool was built, do they know which file broke and what to run next without guessing?*
 
-Whenever an autonomous workflow stalls or loops, audit the tool's output contract before touching the prompt.
+Most of the time, fixing the error message beats rewriting the prompt.

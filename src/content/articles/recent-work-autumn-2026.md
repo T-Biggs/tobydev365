@@ -1,6 +1,6 @@
 ---
-title: "Engineering notes, Autumn 2026: ERP resilience, agent economics, portal security, and tooling"
-description: "A quarterly technical synthesis covering on-premises Sage 200 to Dynamics 365 integration patterns, autonomous agent unit economics, Power Pages security posture audits, graceful licensing design, and tooling consolidation."
+title: "Autumn 2026 round-up: ERP sync, agent costs, portal security and tooling"
+description: "A round-up of what's been on my desk this autumn — syncing on-premises Sage 200 into Dynamics 365, measuring AI coding agent costs, reviewing Power Pages security, licensing lessons, and streamlining internal tools."
 pubDate: 2026-12-01
 category: Field Note
 tags: [dynamics-365, power-pages, integration, ai-agents, tooling]
@@ -10,40 +10,36 @@ relatedBuild: atlas
 draft: false
 ---
 
-Autumn 2026 concentrated around four recurring themes across enterprise Dynamics 365 delivery: protecting legacy on-premises ERPs during cloud synchronisation, quantifying the real economics of AI-assisted delivery pipelines, auditing accumulated Power Pages security drift, and consolidating internal developer tooling.
+Autumn 2026 was a busy mix of client delivery, portal reviews, and building better tooling for day-to-day Dynamics 365 work. Here is a quick round-up of what worked, what took a few iterations, and one side project I decided to retire.
 
-This quarterly summary links the deeper architectural write-ups alongside a few operational decisions—including one interface deliberately retired.
+## Syncing on-premises Sage 200 into Dynamics 365
 
-## On-premises Sage 200 to Dynamics 365 Online integration
+The biggest project this autumn was syncing multi-company on-premises **Sage 200** (customers, orders, and invoices) into **Dynamics 365 Online** via a third-party on-site integration platform — without ever writing back to Sage.
 
-The largest integration engagement this quarter synchronised multi-company on-premises **Sage 200** data (customers, orders, invoices) into **Dynamics 365 Online** through a commercial on-site integration platform under a strict zero-write boundary on the ERP.
+What actually made it reliable were the practical basics: agreeing tricky multi-company mapping rules up front, reading Sage strictly through read-only `NOLOCK` views so live staff aren't blocked, staging rows locally with stored Dataverse GUIDs and column hashes, running a short-interval watermark check backed by a nightly full pass (crucial for catching overdue balances that shift purely because a due date passes), and logging failures in queryable SQL tables instead of flooding inboxes with log emails.
 
-Reliability came from disciplined fundamentals rather than complex middleware: dedicated read-only `NOLOCK` views insulating live ERP transactions, a local SQL staging database owning Dataverse GUID correlation and content hashes, short-interval watermark polling backed by a mandatory nightly full reconciliation (essential for catching calendar-driven overdue balance shifts that do not update modified timestamps), and database-first error queues replacing noisy log emails.
+To avoid hand-clicking 60+ steps in a drag-and-drop designer, we also kept the authored SQL and scripts in Git and patched golden vendor exports cleanly. Full write-ups: [Syncing on-premises Sage 200 into Dynamics 365](/articles/sage-200-to-dynamics-365) and [Patching a proprietary binary export format](/articles/patching-binary-export-formats).
 
-To eliminate manual maintenance across dozens of near-identical tasks in a drag-and-drop designer, authored SQL and step scripts were moved into Git and compiled via byte-verified patching of golden vendor exports. Full architectural analyses: [Read-only ERP integration architecture: Sage 200 to Dynamics 365](/articles/sage-200-to-dynamics-365) and [Bringing source control to closed enterprise platforms](/articles/patching-binary-export-formats).
+## Measuring AI coding agent loops on Dynamics 365 backlogs
 
-## Unit economics and containment for autonomous coding loops
+Alongside client work, I ran controlled tests to see how far headless AI coding loops can get on synthetic Dynamics 365 test backlogs — and what they actually cost.
 
-In parallel, controlled trials measured how far headless AI coding workflows can take Dynamics 365 work items from specification to draft pull request inside an OS-level sandbox pinned to disposable dev environments.
+Early runs worked on clean test items but came in around **$3.65 per item** due to hidden context baggage, default flagship models, mechanical CLI steps, and vague error messages. Logging every stage and tightening the CLI brought complex items down to **$0.38** (and simple metadata changes down to roughly **$0.05**), though messy real-world client requirements still need a human consultant and developer driving them. Full breakdown: [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs) and [Fix your CLI output before tweaking your prompt](/articles/designing-cli-output-for-ai-agents).
 
-Baseline runs succeeded on synthetic test items at **$3.65 per item**—far too high for routine adoption. Stage-level telemetry traced the spend to 58k tokens of ambient context baggage, unpinned flagship model defaults, deterministic orchestration wasted on LLM turns, and ambiguous CLI diagnostics. Fixing those structural leaks dropped cost to **$0.38** on complex items and roughly **$0.05** on straightforward metadata changes, while clarifying the sharp gap that still exists between structured test backlogs and ambiguous legacy enterprise tickets. Full breakdown: [Unit economics and reliability of autonomous coding agents](/articles/agent-run-costs) and [CLI contracts for autonomous agents](/articles/designing-cli-output-for-ai-agents).
+## Power Pages security reviews
 
-## Metadata-first Power Pages security posture reviews
+I also ran a read-only security review on a live Power Pages portal — downloading the site metadata locally and working through web roles, additive table permissions, Web API field lists, response headers, OIDC validation flags, client-side rules, and leftover starter pages.
 
-Security reviews on mature Power Pages estates reinforced a consistent pattern: severe exposures rarely stem from platform bugs—they emerge from additive legacy Global table permissions, wildcard Web API column lists, plain-text site-setting secrets, contradictory CSP/CORS headers, and orphaned starter routes.
+The pattern was familiar: almost every real risk came from small shortcuts stacked up over time, and packaging fixes into four short phases with smoke tests gets acted on far faster than a huge audit report. Full checklist: [Seven things to check first in a Power Pages security review](/articles/power-pages-security-checklist).
 
-Treating downloaded portal YAML and Liquid metadata as auditable code—and translating findings into a four-phase, risk-ranked remediation plan with per-phase smoke tests and rollback steps—consistently drives faster remediation than exhaustive unstructured audit reports. Full checklist: [Auditing Power Pages security posture from metadata snapshots](/articles/power-pages-security-checklist).
+## Portal work & fair product licensing in Dataverse
 
-## Customer portal work and graceful-degradation licensing
+Working on customer portals and lightweight Dataverse product licensing also pushed one functional principle to the front: **fail gracefully on licence expiry**. If a licence lapses, blocking new writes with a clear message while still letting users view and export their own data is far fairer — and creates far better customer conversations — than locking a team out of their own records completely.
 
-Product and portal architecture work this quarter also revisited how lightweight commercial licensing should behave inside Dataverse solutions.
+## Tooling clean-up & retiring a desktop UI
 
-The governing principle settled on **graceful degradation over punitive lockouts**: if a subscription lapses, enforcement should block new record writes with an explicit administrative message while preserving read access and full data export. Customers retain sovereignty over their operational data, support escalations stay constructive, and renewal conversations remain commercial rather than adversarial.
+A few smaller tooling updates from the same stretch:
 
-## Tooling observability and deliberate consolidation
-
-Three smaller engineering investments rounded out the quarter:
-
-- **Structured run telemetry:** Emitting concise JSON run records from local CLI and agent executions into a self-hosted Postgres and Grafana stack so latency regressions and failure rates are measured rather than guessed.
-- **Browser-native diagnostics ([D365 Side Panel](/builds/d365-side-panel)):** Consolidating form debugging, record inspection, `GET`-only FetchXML/Web API queries, and hostname-gated production write guards into a zero-build Manifest V3 Chrome side panel.
-- **Retiring a redundant desktop UI surface:** An early cross-platform Avalonia desktop wrapper over the CLI proved viable technically, but maintaining a second GUI alongside the CLI and read-only web layer diluted engineering focus without adding proportional value. Retiring it early kept the core toolchain leaner and faster to evolve.
+- **Basic run logging:** Streaming concise JSON run summaries from local CLI and agent runs into a self-hosted Postgres/Grafana setup so slow deploys and failures are measured instead of guessed.
+- **Chrome side-panel workbench ([D365 Side Panel](/builds/d365-side-panel)):** Consolidating form helpers, record inspection, `GET`-only FetchXML/Web API queries, and a production write guard into one zero-build Manifest V3 side panel.
+- **Retiring a desktop GUI wrapper:** I built a cross-platform Avalonia desktop wrapper over my CLI earlier in the year. It worked fine, but maintaining a second interface alongside the CLI and web side wasn't worth the overhead, so I shelved it and kept the focus on the core CLI.

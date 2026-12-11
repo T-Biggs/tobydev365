@@ -11,13 +11,13 @@ const builds = (
 const statuses = ['All', ...new Set(builds.map((b) => b.data.status))];
 ---
 
-<BaseLayout title="Builds" description="Engineering tools, CLIs, and browser utilities built for Dynamics 365 and Dataverse delivery.">
+<BaseLayout title="Builds" description="Practical tools, CLIs and browser utilities built for Dynamics 365 and Dataverse work.">
   <section class="border-b border-[var(--rule)] bg-drafting-grid">
     <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
       <div class="font-mono text-xs uppercase tracking-widest text-[var(--vermilion)]">02 // Builds</div>
-      <h1 class="mt-2 font-display text-3xl font-bold text-[var(--ink)] sm:text-4xl">Builds &amp; Tooling</h1>
+      <h1 class="mt-2 font-display text-3xl font-bold text-[var(--ink)] sm:text-4xl">Builds &amp; Tools</h1>
       <p class="mt-3 max-w-2xl text-base text-[var(--ink-muted)]">
-        Engineering tools and utilities: the operational gap each addresses, the underlying architecture, and the safety invariants built into them.
+        Tools and utilities built for everyday Dynamics 365 work: the problem behind each one, how it works, and the guardrails built into it.
       </p>
 
       {statuses.length > 2 && (

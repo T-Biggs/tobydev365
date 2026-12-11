@@ -1,11 +1,11 @@
 export const SITE = {
   name: 'Tobydev365',
-  tagline: 'Architecture, engineering notes, and delivery tooling for Dynamics 365, Dataverse, and .NET.',
+  tagline: 'Practical write-ups, tools and lessons from Dynamics 365, Dataverse and .NET projects.',
   author: 'Toby',
   location: 'UK',
-  role: 'Dynamics 365, Dataverse & .NET Solution Specialist',
+  role: 'Dynamics 365 Functional Consultant & Developer',
   description:
-    'Technical architecture notes and engineering write-ups by Toby, a UK-based Dynamics 365, Dataverse, and .NET specialist. Focused on ERP integrations, ALM automation, portal security, and governed AI-assisted delivery.',
+    'Practical notes and tools by Toby, a UK-based Dynamics 365 Functional Consultant and Developer with nearly nine years in the platform. Covering Dataverse, Power Pages, ERP integrations, ALM and dev tooling.',
   githubUrl: 'https://github.com/T-Biggs',
   linkedinUrl: 'https://www.linkedin.com/in/toby-biggs-a391075b/',
   email: '',
