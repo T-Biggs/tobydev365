@@ -1,6 +1,6 @@
 ---
-title: "Doing Microsoft Dynamics 365 development on a Mac"
-description: "What works smoothly on macOS for Dynamics 365 and .NET development, where Microsoft's tooling still assumes Windows, and the setup that lets me spend most of my week on a Mac."
+title: "Platform-independent Dynamics 365 engineering: macOS, CI parity, and multi-tenant safety"
+description: "Why decoupling Dynamics 365 delivery from Windows desktop tools improves CI/CD parity as well as developer workflow, where Microsoft's toolchain still assumes Windows, and how to isolate multi-tenant terminal environments safely."
 pubDate: 2026-09-04
 category: Field Note
 tags: [dynamics-365, dotnet, macos, tooling, dataverse]
@@ -10,85 +10,87 @@ relatedBuild: atlas
 draft: false
 ---
 
-For a long time, the standard advice for Dynamics 365 developers was simple: buy a Windows laptop, install Visual Studio, download XrmToolBox and the Plug-in Registration Tool, and don't fight the ecosystem.
+For years, Dynamics 365 delivery assumed a single workstation blueprint: Windows, Visual Studio, XrmToolBox, and the Plug-in Registration Tool. That assumption creates a quiet architectural liability that extends well beyond workstation preference—any delivery workflow that depends on Windows GUI utilities cannot run cleanly on Linux CI runners, cannot be peer-reviewed as code, and cannot be reproduced reliably across a distributed team.
 
-Most of my week now happens on a Mac. It isn't completely Windows-free — I still keep a Windows machine around for the handful of tools that genuinely refuse to run anywhere else — but most day-to-day Dataverse development runs natively on macOS.
+Running primary Dynamics 365 development on macOS exposes those hidden desktop dependencies immediately. Once you replace click-driven Windows tooling with cross-platform CLIs, declarative configuration, and browser-native diagnostics, you gain both a Unix workstation workflow and genuine parity with Linux build agents.
 
-Here's what works cleanly, what breaks, and how I bridged the gaps.
+Here is where the modern stack runs natively, where Microsoft's tooling still breaks outside Windows, and the operational controls required when managing multiple customer tenants from one machine.
 
-## What works natively on macOS
+## What runs natively across macOS and Linux
 
-More of the modern Dynamics 365 stack is cross-platform than people assume:
+Most of the contemporary Dynamics 365 engineering stack is already OS-agnostic:
 
-- **.NET 10 / C# development:** building CLI tools, Azure Functions, early-bound models and unit tests works natively with the .NET SDK and an editor like VS Code or Cursor.
-- **TypeScript & PCF controls:** Node, npm, TypeScript with `@types/xrm`, Vite/esbuild form bundles, Power Apps Component Framework (PCF) controls and headless `jsdom` tests all run fast on Apple Silicon.
-- **Power Platform CLI (`pac`):** runs natively via the .NET global tool for auth profiles, solution export/unpack, Power Pages download/upload and `pac plugin push`.
-- **Browser-based dev tooling:** replacing several Windows desktop utilities with a [Chrome Manifest V3 (MV3) side-panel extension](/builds/d365-side-panel) covers form debugging, FetchXML/Web API queries, record inspection and metadata browsing right inside the browser.
+- **.NET 10 and C# server-side tooling:** CLI utilities, Azure Functions, early-bound model generation, and unit test suites run natively under the .NET SDK without Visual Studio.
+- **TypeScript, web resources, and PCF controls:** Node, npm, TypeScript with `@types/xrm`, Vite/esbuild form bundles, Power Apps Component Framework (PCF) builds, and headless `jsdom` harnesses execute fast on Apple Silicon and identically in Linux CI.
+- **Power Platform CLI (`pac`):** Available as a cross-platform .NET global tool for authentication profiles, solution export/unpack, Power Pages metadata sync, and `pac plugin push`.
+- **Browser-native diagnostics:** Replacing ad-hoc Windows desktop utilities with a [Chrome Manifest V3 side-panel workbench](/builds/d365-side-panel) covers form debugging, read-only FetchXML and Web API inspection, record audits, and metadata exploration directly inside the active browser session.
 
-## The gaps that still bite on a Mac
+## Four platform gaps that still surface outside Windows
 
-There are four real places where macOS hits friction with Microsoft's tooling.
+Cross-platform delivery hits four concrete points of friction. Treating each as an engineering boundary rather than an annoyance prevents brittle workarounds.
 
-### 1. Registering plug-in steps
+### 1. Plug-in step registration remains Windows-bound
 
-The official Plug-in Registration Tool is a Windows-only desktop app (`pac tool prt` isn't even available outside Windows), and neither the maker portal nor `pac plugin push` can create brand-new plug-in steps.
+The official Plug-in Registration Tool is a Windows-only desktop binary (`pac tool prt` is unavailable on macOS and Linux). Neither the Power Apps maker portal nor `pac plugin push` can register brand-new plug-in steps from scratch.
 
-Because steps and images are just Dataverse rows (`sdkmessageprocessingstep` and `sdkmessageprocessingstepimage`), the fix is to declare them in YAML in the repo and deploy them via the Dataverse SDK from a cross-platform .NET CLI. That solves macOS *and* CI/CD in one go — I wrote up the full pattern in the [Atlas build note](/builds/atlas).
+Because steps and images are standard Dataverse tables (`sdkmessageprocessingstep` and `sdkmessageprocessingstepimage`), the durable fix is architectural: declare step registrations and images in version-controlled YAML alongside the C# source, and reconcile them through the Dataverse SDK via a cross-platform .NET CLI. That single design decision eliminates both the macOS blocker and the CI/CD registration gap—the pattern is detailed in the [Atlas architecture write-up](/builds/atlas).
 
-### 2. Legacy .NET Framework 4.6.2 plug-in tests and merged DLLs
+### 2. Legacy `.NET Framework 4.6.2` plug-ins and merged assemblies
 
-Dataverse plug-ins still target `.NET Framework 4.6.2`. While modern plug-in packages (`.nupkg`) avoid assembly merging altogether, older legacy solutions sometimes still ship merged DLLs or run `FakeXrmEasy` tests against `net462`.
+Dataverse server-side plug-ins still target `.NET Framework 4.6.2`. Modern estates should standardise on **Dependent Assemblies (plug-in packages, `.nupkg`)**, which build cleanly with standard `dotnet build` and are Microsoft's supported model. Microsoft does not support IL-merged DLLs.
 
-On macOS, `Mono` plus `dotnet-ilrepack` covers those legacy projects without booting Windows:
+When inheriting legacy solutions that still require IL-merging or `FakeXrmEasy` test suites targeting `net462`, `Mono` paired with `dotnet-ilrepack` covers the build without switching hosts:
 
 ```bash
 brew install mono
 dotnet tool install --global dotnet-ilrepack
 
-# Ensure Homebrew's dotnet SDK and global tools are on PATH
+# Ensure Homebrew's .NET SDK and global tools resolve consistently on PATH
 export DOTNET_ROOT="/opt/homebrew/opt/dotnet/libexec"
 export PATH="$PATH:$HOME/.dotnet/tools"
 ```
 
-For any new plug-in work, use **Dependent Assemblies (plug-in packages)** instead of IL-merging (combining multiple DLLs into one) — Microsoft doesn't support merged DLLs, and packages build cleanly with standard `dotnet build`.
+Treat this purely as a legacy compatibility bridge—new plug-in assemblies should never introduce IL-merging.
 
-### 3. `pac` CLI terminal (TTY) crashes in scripts
+### 3. `pac` CLI terminal (TTY) failures in non-interactive shells
 
-Some versions of the `pac` CLI crash on macOS when probing terminal (TTY) capabilities in non-interactive shells or sub-processes. Redirecting stdin from `/dev/null` (or piping output through `cat`) avoids the check:
+Certain releases of the `pac` CLI crash on macOS when probing terminal capabilities inside scripts, sub-processes, or automated runners without an attached TTY. Redirecting standard input from `/dev/null` bypasses the probe reliably:
 
 ```bash
 pac solution export --path ./out/solution.zip --name ExampleCore --managed false < /dev/null
 ```
 
-### 4. OS differences in .NET file locks and builds
+Any automation wrapper invoking `pac` on macOS should apply stdin redirection defensively by default.
 
-Two cross-platform `.NET` details that only show up once you run the same tooling on macOS, Linux CI and Windows:
+### 4. Cross-OS .NET file-locking and MSBuild behaviour
 
-- **File lock error codes differ by OS.** When a file lock is held by another process, Windows raises sharing- or lock-violation `HResult` codes (`0x80070020` / `0x80070021`), whereas macOS (`errno 35`) and Linux (`errno 11`) surface `EAGAIN`/`EWOULDBLOCK`. If your CLI coordinates parallel runs with file locks, handle both.
-- **Parallel builds over network (SMB) shares.** If you ever build a repo mounted over a network share, parallel MSBuild workers hit file locks and stale embedded resources — pass `dotnet build -m:1` and do a clean rebuild when checking embedded assets.
+Running shared .NET tooling across macOS workstations, Linux CI runners, and Windows hosts exposes two runtime differences that single-OS teams rarely catch early:
 
-## Managing multiple customer environments cleanly
+- **Divergent file-lock error codes.** Contended file locks surface as sharing- or lock-violation `HResult` values on Windows (`0x80070020` / `0x80070021`), whereas macOS (`errno 35`) and Linux (`errno 11`) raise `EAGAIN` / `EWOULDBLOCK`. Any CLI coordinating parallel execution via lock files must handle both error families explicitly.
+- **Parallel MSBuild over SMB mounts.** Building repositories hosted on network shares with parallel MSBuild workers triggers transient file-lock failures and stale embedded resources. Constrain parallelism with `dotnet build -m:1` and force a clean rebuild whenever verifying embedded assets across network mounts.
 
-When you work across several tenants from one terminal, the biggest risk is running a command against the wrong org. A simple shell convention prevents almost every mistake:
+## Multi-tenant blast-radius control
 
-- Name `pac` auth profiles consistently as `<project>-<env>` (for example `demo-dev`, `demo-test`).
-- Keep a tiny shell helper (`ppctx` / `ppwhere`) that switches your active profile, publisher prefix and environment variables together — pulling secrets on demand from a password manager CLI rather than leaving `.env` files scattered on disk.
-- Keep production profiles read-only by default, and require typing the target hostname out in full before any write tool touches prod.
+Operating across multiple client tenants and environments from a single terminal introduces a far higher risk than OS incompatibility: executing a write command against the wrong organisation. Governance belongs in the shell and tooling layer, not in human vigilance:
+
+- **Deterministic profile naming:** Standardise `pac` authentication profiles strictly as `<client-or-project>-<env>` (for example, `acme-dev`, `acme-test`).
+- **Atomic context switching:** Use a lightweight shell wrapper (`ppctx` / `ppwhere`) that binds the active `pac` profile, publisher prefix, and environment variables together—resolving credentials on demand via a password manager CLI rather than leaving static `.env` files on disk.
+- **Production write guards:** Treat production profiles as read-only by default, and require explicit confirmation of the full target hostname before any write-capable utility can execute against a production URL.
 
 ```bash
-# Quick prompt/terminal check before running any deploy command
+# Verify active context before executing any state-changing command
 ppwhere() {
   echo "Context: ${PP_CONTEXT:-none} | Prefix: ${PP_PREFIX:-unset}"
   pac auth list | grep '\*'
 }
 ```
 
-## What I still keep Windows around for
+## Retaining Windows strictly where justified
 
-Being honest about the last 5% saves frustration:
+Pragmatic architecture draws a clear boundary rather than chasing 100% purity at the expense of delivery velocity. Windows remains necessary for a narrow set of tasks:
 
-- **Vendor Windows-only designers** (legacy on-premises integration designers and older thick-client enterprise resource planning tools).
-- **The occasional XrmToolBox plugin** that does a one-off bulk admin job I haven't bothered scripting yet.
-- **Verifying Windows-specific behaviour** on desktop or MSI-installed tooling.
+- **Legacy vendor thick clients:** On-premises integration designers and older ERP administration consoles with no cross-platform equivalent.
+- **One-off XrmToolBox operations:** Infrequent bulk administrative tasks that do not justify building and maintaining a dedicated CLI command.
+- **Windows runtime verification:** Validating MSI installers or OS-specific desktop behaviour where targets run on Windows.
 
-Everything else — writing C#, building TypeScript form bundles, deploying plug-ins and steps, running headless tests, and checking Power Pages configs — stays comfortably on macOS.
+Everything in the core engineering loop—C# server code, TypeScript form bundles, declarative plug-in step deployment, headless front-end verification, and Power Pages security inspection—operates cleanly on macOS and mirrors Linux CI behaviour end to end.

@@ -1,11 +1,11 @@
 ---
 title: "Atlas"
-tagline: "A personal .NET toolkit I've been building for safer Dynamics 365 checks, deployments and read-only environment discovery."
-summary: "An ongoing .NET side project that grew out of replacing a folder of brittle deploy scripts — focused on read-only environment reports, reviewable dev deploys, and guardrails that make it harder to break the wrong org."
+tagline: "A platform-neutral .NET CLI and discovery engine for governed Dynamics 365 delivery, diff-based deployments, and read-only estate takeovers."
+summary: "A modular .NET 10 engineering toolkit consolidating targeted Dataverse dev deployments, declarative plug-in step registration, transport-enforced read-only estate discovery, and multi-audience takeover reporting behind strict blast-radius guardrails."
 status: Active
 year: "2026"
 stack: [".NET", "C#", "Dataverse", "Playwright", "Blazor", "MCP"]
-highlight: "Personal CLI & discovery toolkit · built iteratively to replace manual scripts"
+highlight: "Plan-before-apply delivery loop · GET-only estate discovery · platform-neutral core"
 featured: true
 order: 1
 code: BLD-01
@@ -13,21 +13,19 @@ code: BLD-01
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-## Why I started building it
+## The operational gap
 
-Working across several Dynamics 365 environments means repeating the same handful of jobs most weeks: checking what changed since the last release, pushing a small plug-in update without importing a full solution, documenting an inherited org, or digging into a support ticket.
+Operating across multiple Dynamics 365 customer estates exposes the same recurring friction every week: auditing what drifted since the last release, deploying a targeted plug-in or web-resource update without triggering a slow full-solution import, onboarding an undocumented legacy environment, or triaging production incidents without risking accidental mutations.
 
-Early on, those jobs lived in a messy folder of one-off scripts, portals and manual checklists. Too many of them made it uncomfortably easy to run something against the wrong environment by mistake, or wasted minutes re-uploading files that hadn't changed.
+Historically, those workflows fragment across ad-hoc shell scripts, Windows-only desktop utilities, and manual maker-portal checklists. That fragmentation creates two systemic risks: elevated blast radius (running a write script against the wrong tenant or org) and unnecessary delivery drag (re-uploading unchanged components and waiting on blind fixed sleeps).
 
-I started building Atlas — mostly as a personal learning project, iterating heavily with AI coding tools — to pull those everyday jobs into one `.NET` CLI with guardrails built in rather than relying on my own memory.
+**Atlas** consolidates those engineering workflows into a single cross-platform `.NET` CLI where safety invariants, read-only boundaries, and diff-based efficiency are enforced in code rather than operator discipline.
 
-## Where it started
+## Evolution from deploy scripts to a provider architecture
 
-The very first version just replaced a handful of Python deploy scripts that re-uploaded and republished everything on every run, slept for fixed delays waiting for changes to land, and occasionally left test rows behind when something failed.
+The first iteration replaced brittle Python scripts that unconditionally re-uploaded every asset, paused on hardcoded timers, and occasionally stranded test rows after mid-run failures. The single highest-leverage improvement early on was purely mechanical: **hashing and skipping unchanged components**. Targeting only modified web resources, plug-ins, or ribbon definitions cut routine dev deploy cycles from multi-minute waits down to seconds.
 
-The biggest early win wasn't anything clever — it was simply **skipping components that hadn't actually changed**. Instead of pushing every web resource, plug-in or ribbon file every time, checking whether anything differed first turned multi-minute waits into a few seconds.
-
-## Rethinking the structure
+As capabilities expanded, Dataverse-specific assumptions became coupled across the entire codebase, slowing iteration and complicating testability. Atlas was subsequently refactored into a **platform-neutral core with pluggable providers**: Dataverse serves as the primary production-grade provider, accompanied by a lightweight fixture provider for contract testing and a discovery-only SharePoint provider validating core decoupling (currently parked pending live tenant testing).
 
 <Excalidraw
   src="/diagrams/atlas-core-pipeline.svg"
@@ -36,57 +34,55 @@ The biggest early win wasn't anything clever — it was simply **skipping compon
   caption="Atlas splits into two tracks: a guarded delivery loop for dev environments on one side, and strictly read-only discovery and reporting on the other."
 />
 
-The first version grew organically until Dataverse assumptions were tangled through every corner of it, which made even small changes awkward to maintain. I've since spent time reorganising it into a cleaner core with pluggable providers — Dataverse is the real one I use day to day, alongside a small sample provider for testing and an early, parked SharePoint discovery experiment that hasn't been tried on a real site yet.
+## Two decoupled tracks
 
-### The delivery loop (still work in progress)
+### 1. Governed dev delivery loop
 
-For dev work, I wanted every change to follow the same predictable rhythm instead of ad-hoc clicks:
+Changes targeting development environments follow a strict four-stage rhythm rather than ad-hoc GUI edits:
 
-1. **Check & build offline first** — catch config mistakes, missing metadata or bad code patterns before touching an environment.
-2. **Plan before changing anything** — preview what will actually be created, updated or deleted against the target dev org, and stop for review before applying.
-3. **Apply under a lock** — make sure two terminals (or a person and an agent) can't write to the same dev org at the same time.
-4. **Verify and record** — run basic checks against the dev app and sync the result back into Git so changes are reviewable as diffs.
+1. **Offline static verification:** Catch malformed intent manifests, missing metadata references, and known code defects before issuing a single network call.
+2. **Plan before apply:** Compute the exact delta (creates, updates, deletes) against the target dev environment and halt at an explicit approval boundary before irreversible commitments—such as logical names or column types—are written.
+3. **Locked execution:** Acquire a component/environment lock so parallel terminals or autonomous agents cannot mutate the same dev org concurrently.
+4. **Verify and sync to Git:** Execute automated checks against the updated dev app and synchronise changes back into source control as clean, reviewable diffs.
 
-Plenty of this is still rough around the edges — it hasn't been proven end to end in a real customer pipeline yet, and every time I try a new component type on a live dev org it turns up another platform quirk to handle.
+*Maturity boundary:* Core delivery workflows, field/dataset PCF deployments, and live model-driven app checks are proven against a live dev org; reusable CI/CD pipeline templates (PR-comment plans, SARIF Solution Checker gates) remain the next milestone before full customer-pipeline rollout.
 
-### Read-only discovery & takeover reports
+### 2. Strictly read-only discovery and takeover reporting
 
-When picking up an undocumented environment, deploying changes comes second — first you need to figure out what's actually there.
+Before changing an inherited estate, teams must understand what actually exists and what is actively used. Atlas's discovery track operates strictly read-only—enforced via an HTTP delegating handler that rejects non-`GET` verbs at the transport layer. It extracts metadata and non-PII usage signals (never customer business records), cuts app-scoped boundary slices, and renders audience-specific Developer, Functional Consultant, and Customer deliverables with SHA-256-verified narrative slots. Full architectural breakdown: [Platform-neutral estate discovery: designing read-only takeover reports](/articles/platform-neutral-discovery-and-takeover-reports).
 
-Atlas's other half is strictly read-only: it gathers environment metadata and counts (never customer record data), lets you scope down to a single app or solution, and produces separate outputs aimed at developers, functional consultants and non-technical readers. I wrote up the thinking behind that split in [One estate model, three audiences: rethinking takeover reports](/articles/platform-neutral-discovery-and-takeover-reports).
+### Supporting operational surfaces
 
-### Experiments around the CLI
+Surrounding the core CLI are three targeted companion capabilities:
 
-Around the core CLI, I've also experimented with a few companion pieces:
+- **Read-only web and MCP surface:** Exposes standard health checks and read-only estate lookups without requiring terminal access.
+- **Sandboxed autonomous agent evaluation:** Benchmarks headless delivery loops on synthetic Dynamics backlogs to quantify unit economics and CLI diagnostic contracts ([Unit economics and reliability of autonomous coding agents](/articles/agent-run-costs)).
+- **Structured run telemetry:** Streams per-command latency, cost, and outcome records to a self-hosted Postgres and Grafana stack so bottlenecks are measured rather than assumed.
 
-- **A small read-only web UI & MCP layer** so common read-only checks don't always require opening a terminal.
-- **Sandboxed agent workflows** that test how far AI coding agents can get on synthetic Dynamics work items before they stall or get expensive ([Cutting AI agent runs down to size](/articles/agent-run-costs)).
-- **Simple local run logging** so I can see which commands are slow, noisy or failing instead of guessing.
+## Closing Microsoft's plug-in step registration gap
 
-## The plug-in step gap
+A primary driver for maintaining a custom `.NET` delivery CLI is a persistent gap in Microsoft's official toolchain: **new plug-in steps still cannot be registered cross-platform or reviewed as code natively.**
 
-One of the main reasons I kept pushing on a custom CLI is a gap in Microsoft's own Dynamics 365 tooling: you still can't fully register a new plug-in from the maker portal or cross-platform CLI alone.
+A compiled plug-in assembly does nothing until Dataverse holds step registrations binding it to specific tables, messages, stages, and filtering attributes:
 
-A plug-in assembly does nothing without **steps** telling Dataverse which table, message and stage should trigger it. Out of the box:
+- **Maker portal:** Can add pre-existing steps to a solution, but cannot author new step registrations.
+- **Power Platform CLI (`pac plugin push`):** Updates binaries for already-registered assemblies or packages, but does not register new steps from scratch.
+- **Plug-in Registration Tool / Visual Studio:** Capable, but Windows-only, click-driven, and invisible to pull-request review.
 
-- **The maker portal** can add existing steps to a solution, but doesn't let you register new ones.
-- **The Power Platform CLI (`pac plugin push`)** updates code for an already-registered assembly or package, rather than registering new steps from scratch.
-- **The Plug-in Registration Tool** and **Visual Studio** both work well, but they are Windows-only desktop tools and click-driven rather than reviewable in a pull request.
+Because steps and images are standard Dataverse tables (`sdkmessageprocessingstep` and `sdkmessageprocessingstepimage`), declaring them in version-controlled YAML beside the C# source and reconciling them via the Dataverse SDK closes both the macOS development gap and the CI/CD governance gap simultaneously.
 
-Under the hood, steps and images are just Dataverse rows (`sdkmessageprocessingstep` and `sdkmessageprocessingstepimage`), so declaring them alongside the code in Git and letting a cross-platform CLI sync them through the SDK solves both macOS development and PR reviews in one go.
+## Non-negotiable engineering invariants
 
-## Guardrails I try to keep in code
+Every guardrail in Atlas encodes a real failure mode encountered in multi-client delivery:
 
-Most of the safety rules exist because I either made the mistake once or worried I eventually would:
+- **Zero silent writes:** Any environment mutation requires an explicit reviewed plan or confirmation gate.
+- **Transport-enforced read-only discovery:** Inspection commands cannot emit write verbs and never extract customer record values.
+- **Zero credentials in repository configuration:** Authentication resolves exclusively from local CLI sign-in contexts rather than committable config files.
+- **Targeted dev updates over blind full unmanaged imports:** Minimise unintended overwrite blast radius, and tag and clean up all live verification records automatically.
 
-- **No silent writes.** Applying changes requires an explicit review step or confirmation.
-- **Read-only stays read-only.** Discovery and inspection paths are restricted to read operations and avoid pulling customer record values.
-- **No secrets in project config.** Credentials come from local CLI sign-in rather than files that can end up committed to Git.
-- **Never full-import unmanaged solutions into dev** when a targeted update will do, and keep live test data clearly tagged and cleaned up afterwards.
+## Architectural lessons
 
-## Lessons from building it
-
-- **Measure before optimising.** Logging how long deploys took — and what agent experiments actually cost — showed that my first guesses about bottlenecks were usually wrong.
-- **Clear error messages matter more than clever features.** Most friction came from vague output that didn't say which file failed or what to do next.
-- **Keep AI out of deterministic tools.** Keeping the CLI deterministic and treating AI-written narrative as a separate, checkable step makes everything much easier to trust and debug.
-- **Know when to drop a side track.** I built a small desktop UI wrapper around the CLI at one point. It worked, but maintaining a second front end wasn't worth the effort, so I retired it.
+- **Instrument before optimising:** Measuring deploy timings and per-stage agent token burn repeatedly disproved initial assumptions about where time and cost actually went.
+- **Machine-readable diagnostics outperform clever features:** Clear file paths, explicit create/skip accounting, and deterministic next-step hints removed more friction for both humans and agents than any new command.
+- **Keep core CLIs 100% deterministic:** Isolating probabilistic AI synthesis outside the deterministic core keeps discovery repeatable, diffable, and verifiable via automated check gates.
+- **Prune redundant surfaces ruthlessly:** An early Avalonia desktop GUI wrapper over the CLI worked technically, but maintaining a second interface diluted focus without commensurate operational leverage—retiring it kept the core architecture clean.

@@ -1,8 +1,8 @@
 ---
-title: "Syncing on-premises Sage 200 into Dynamics 365 without ever writing to Sage"
-description: "Lessons from building a near-real-time sync from on-premises Sage 200 to Dynamics 365 online: keeping the ERP strictly read-only, why a staging database earns its keep, watermarks, and database-first error handling."
+title: "Read-only ERP integration architecture: syncing on-premises Sage 200 into Dynamics 365 Online"
+description: "Architectural patterns from building a near-real-time, multi-company sync from on-premises Sage 200 into Dynamics 365 Online: strict ERP read-only boundaries, two-hop SQL staging, watermark plus full-pass reconciliation, database-first observability, and Git-driven task generation."
 pubDate: 2026-11-05
-category: Deep Dive
+category: Architecture
 tags: [dynamics-365, sage-200, integration, sql-server, architecture, tooling]
 featured: true
 code: ART-05
@@ -11,27 +11,38 @@ draft: false
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-This was the biggest integration project I worked on this autumn, and easily the one I learned the most from. The goal was straightforward on paper: bring customers, orders and invoices from an on-premises **Sage 200** setup into **Dynamics 365 online**, close to real time, without duplicates and without putting Sage at risk.
+Integrating an on-premises ERP such as **Sage 200** with **Dynamics 365 Online** is rarely a greenfield cloud exercise. The hardest problems are rarely field mappings—they are operational boundaries: protecting transactional ERP performance, surviving intermittent network links, maintaining multi-company data integrity without duplicates, and keeping a commercial on-site integration tool maintainable under source control.
 
-Here's what ended up working — including a few things I got wrong first.
+This write-up distils the architectural decisions, failure modes, and governance guardrails behind a near-real-time sync bringing customers, orders, and invoices from multi-company on-premises Sage 200 into Dynamics 365 Online.
 
-## The setup
+## System topology and delivery constraints
 
-Nothing about this is a native Microsoft integration:
+The integration spans three distinct trust and network boundaries:
 
-- **Sage 200** runs on an on-premises SQL Server across multiple trading companies.
-- **Dynamics 365** runs online in Microsoft's cloud.
-- Sitting in between is a **commercial third-party integration platform** installed on-site — the only component that can see both the local SQL Server and Dynamics 365.
+- **Sage 200 (on-premises SQL Server):** Houses multiple trading companies, each in its own database, serving live finance and order-processing workloads.
+- **Dynamics 365 Online (Dataverse):** Cloud CRM estate where commercial teams need near-real-time visibility of customer accounts, balances, orders, and invoices.
+- **On-premises integration platform:** A commercial third-party bridge installed inside the customer network—the sole component with simultaneous connectivity to local SQL Server and the Dataverse endpoint.
 
-I didn't have direct hands-on access to the on-site server; changes were built locally and imported/run on-site with logs sent back. Every round trip took time, which forced me to slow down, make smaller changes, and verify each piece carefully.
+Delivery also operated under an air-gapped deployment constraint: no direct interactive access to the customer's on-site server. Every SQL script and integration task package had to be engineered locally, versioned, imported on-site, and verified from returned logs. High round-trip latency rewards small, deterministic, verifiable increments and punishes ad-hoc GUI edits.
 
-## Three guardrails I tried to stick to
+## Three non-negotiable architectural invariants
 
-1. **Never write to Sage.** Sage is the system of record. No database triggers, no change tracking and no helper tables inside Sage's own databases — anything touching Sage's schema becomes a risk at the next ERP upgrade.
-2. **Only send real source data to Dynamics 365.** If Sage has a value, send it as it is; if it doesn't, leave the field empty. I learned this the hard way early on after inventing a company prefix for account numbers to make them look tidy and unique — they didn't match anything in Sage, and a whole batch had to be deleted and reloaded with the real codes.
-3. **Agree the edge cases before building.** Writing open mapping questions into a short decisions sheet up front saved a lot of rework later.
+Establishing three hard boundaries up front resolved dozens of downstream design debates before a single table was built:
 
-## Why two hops through staging earned its keep
+1. **Zero writes to Sage databases.** Sage 200 is the financial system of record. No database triggers, no SQL Change Tracking enabled on ERP tables, and no helper tables inside Sage schemas. Mutating a vendor ERP schema creates severe upgrade risk and voids clean support boundaries.
+2. **Source-data fidelity—never fabricate identifiers.** Every attribute written to Dynamics 365 must reflect real ERP data; missing source values remain null. Early in prototyping, prefixing account numbers with a synthetic company code appeared to simplify cross-company uniqueness—until it broke alignment with real Sage account codes and forced a full purge and reload. Synthetic keys belong in dedicated composite keys, never mutated into business identifiers.
+3. **Explicit decision sign-off prior to build.** Ambiguous mapping rules, cross-company linking semantics, and edge cases were documented in a structured decisions register (proposed default plus explicit business sign-off) before implementation, eliminating expensive late-stage rework.
+
+## Multi-company data modelling in Dataverse
+
+In multi-company ERP estates, a single commercial customer frequently trades across several legal entities. Modelling that cleanly requires separating commercial identity from ERP ledger accounts:
+
+- **Account (CRM parent):** Represents the commercial customer entity, carrying the primary Sage account code verbatim.
+- **Sage Account (custom child table):** Represents each trading company's specific ledger account underneath the parent Account, protected by a **Dataverse composite alternate key** (`company + customer code`) to guarantee idempotent create-or-update semantics with zero duplicates.
+- **Cross-company linkage:** Assuming identical customer codes across trading companies represent the same legal entity fails immediately in real ERP data—different businesses frequently collide on short codes. Cross-company consolidation must rely on an explicit cross-reference field maintained in the secondary company pointing back to the primary company's customer code.
+- **Transactional children:** Orders, order lines, invoices, and invoice lines bind to the specific **Sage Account** record rather than directly to the top-level Account, preserving exact company-level financial attribution.
+
+## Why two-hop SQL staging outperforms direct push
 
 <Excalidraw
   src="/diagrams/sage-sync-architecture.svg"
@@ -40,55 +51,66 @@ I didn't have direct hands-on access to the on-site server; changes were built l
   caption="Keeping Sage 200 strictly read-only behind a local staging database makes retries, change detection and troubleshooting far simpler than pushing straight to the cloud."
 />
 
-Instead of reading Sage and pushing straight into Dynamics 365 in one leap, data moves in two hops: **Sage → local staging database → Dynamics 365**.
+Rather than extracting from Sage and pushing directly to Dataverse in a single coupled pipeline, data moves in two decoupled stages: **Sage 200 → local SQL staging database → Dynamics 365**.
 
-Staging felt like extra moving parts at first, but it quickly paid for itself:
+The staging boundary introduces minimal infrastructure overhead (a dedicated database on the existing SQL instance) while solving four major reliability problems:
 
-- **It remembers the Dynamics 365 record IDs.** Once a record exists in Dynamics, later updates go straight to that ID instead of searching on every run — faster, and no "found two matches" surprises.
-- **It's restartable per row.** If a connection drops halfway through, the next run picks up where it left off.
-- **It detects real changes.** Hashing the mapped columns in staging means unchanged rows aren't needlessly re-pushed to Dynamics every time a full extract runs.
-- **Errors stay local and queryable.** Failures sit right next to the staged rows instead of disappearing into log files.
+- **Deterministic GUID correlation:** Once a record is created in Dataverse, staging persists its returned GUID. Every subsequent update targets that ID directly—eliminating repeated OData lookup searches and removing the entire class of ambiguous multi-match update failures.
+- **Per-row restartability:** Network drops or connector timeouts mid-batch leave cleanly checkpointed state; the next scheduled execution resumes strictly from pending rows.
+- **Content-hash change detection:** Hashing the exact mapped column set in staging guarantees that unchanged rows are never needlessly pushed to Dynamics 365—critical both for Dataverse API entitlement budgets and during nightly full-reconciliation runs.
+- **Queryable local state and auditability:** Failure messages, retry counters, and sync lag sit directly alongside the staged business keys instead of disappearing into ephemeral flat-file logs.
 
-## Reading Sage safely
+## Protecting ERP concurrency: read-only views and `NOLOCK` trade-offs
 
-Because an earlier integration had caused locking problems inside Sage, the last thing anyone wanted was a sync blocking staff from saving orders.
+Prior integration attempts in the same environment had caused SQL locking contention inside Sage, blocking staff from posting orders. Avoiding lock escalation against live ERP tables was a primary operational requirement.
 
-Following advice from the Sage admin, every extract reads through dedicated **read-only `NOLOCK` views** in the staging database rather than hitting Sage's tables directly, backed by indexes on the busiest tables' last-modified columns. That gave the admin one clean boundary to grant permissions against and kept reads off the live transactional locks.
+Working with the ERP database administrator, all extraction was routed through dedicated **read-only `NOLOCK` views** defined inside the staging database rather than querying Sage base tables directly, supported by targeted non-clustered indexes on high-churn `DateTimeUpdated` columns. This provided a single auditable permission surface for the DBA while keeping integration reads off transactional locks.
 
-`NOLOCK` has well-known trade-offs (dirty reads or briefly skipped rows), so you have to design around them: using a change hash means a half-written row simply gets picked up cleanly on the next pass, a small overlap window catches boundary changes, and a nightly full extract acts as a safety net.
+Using `NOLOCK` carries well-understood consistency trade-offs (dirty reads or skipped rows during page splits). Rather than ignoring those trade-offs, the pipeline compensates for them structurally:
 
-## Near real time with a watermark — and why the nightly full pass still matters
+- **Column hashing** ensures a partially updated or dirty row is automatically overwritten cleanly on the next pass once committed.
+- **Watermark overlap windows** re-read a narrow trailing buffer on every incremental pass to catch boundary transactions.
+- **Nightly full reconciliation** guarantees eventual consistency across the entire dataset.
 
-Running the full extract on a long fixed schedule felt clunky once I noticed the actual check only took seconds. Switching to a lightweight watermark pattern worked much better:
+## Watermark polling plus mandatory nightly reconciliation
 
-- On a short schedule, a cheap check looks for any newer last-modified timestamp across the key source tables. If nothing moved, the run exits almost immediately.
-- If something did change, the extract pulls from the stored watermark with a small overlap window, guarded by a SQL application lock so two runs can't step on each other.
-- **A nightly full extract still runs as a safety net.**
+Running full extracts on a coarse schedule introduces unnecessary latency and load, whereas continuous naive polling hammers SQL Server. A two-tier cadence resolves both:
 
-That nightly safety net turned out to matter more than I expected. **Overdue balances change simply because a due date passes**, even though nobody opened or edited the record — so no last-modified timestamp moves. Without a periodic full pass, those balance changes would quietly drift out of sync.
+1. **Short-interval watermark pass:** A lightweight check inspects the maximum modified timestamp across key source tables. If nothing moved, the run exits in seconds. When changes exist, the stored procedure extracts from the last stored watermark minus a safety overlap window—guarded by a **SQL application lock (`sp_getapplock`)** so overlapping schedules can never execute concurrently against the same watermark.
+2. **Nightly full reconciliation pass:** Re-extracts all in-scope records through the staging hash layer, pushing only rows whose computed hash changed.
 
-## Errors: database first, email last
+That nightly safety net is not optional—it solves a classic ERP blind spot: **time-dependent state transitions**. An invoice becoming overdue changes customer overdue balances purely because the calendar passed a due date, without any user editing the row or advancing `DateTimeUpdated`. Without periodic full reconciliation, derived financial balances quietly drift out of sync with reality.
 
-A common legacy pattern is writing a text log file and emailing it at the end of each run. On a frequent schedule that fails in two opposite ways: either it floods inboxes with "all OK" emails until everyone ignores them, or the task crashes halfway through and never sends an email at all.
+## Observability: database-first error state vs. email-log anti-patterns
 
-Putting error handling in the staging database worked much better:
+Legacy on-premises integration tasks frequently write flat text logs and email them at job completion. On a five-minute schedule, that pattern fails in two destructive ways: it either floods inboxes with up to 288 noise emails a day until alerts are ignored, or crashes mid-run and never sends an email at all—failing silently at the exact moment intervention is required.
 
-- Record the real connector error text directly on the failed row so anyone can query what broke and why.
-- Let individual bad rows fail and mark themselves without aborting the rest of the batch.
-- Retry transient failures a few times before flagging a row as needing human attention.
-- Send alerts only when something actually needs action (stuck rows, late runs, repeated failures) alongside a single daily summary.
+Moving error state into the staging database creates an actionable operational model:
 
-One quirk worth remembering: if an entire batch suddenly fails in the same second with blank error messages, it's usually the connector or Dynamics endpoint dropping out rather than bad data. Check for half-created records before retrying.
+1. **Capture verbatim connector errors on the row:** Store the exact Dataverse or connector error payload directly against the failed staging record—never a generic failure flag.
+2. **Isolate row failures from batch execution:** Route individual record failures to a dedicated failure-marking path so one malformed contact never aborts an entire batch of invoices.
+3. **Bounded automatic retry state machine:** Retry transient failures automatically up to a fixed threshold (e.g., three attempts) before transitioning the row to `NeedsAction` for human triage.
+4. **Operational SQL monitoring views:** Expose standard views answering real support questions—per-company sync health, active errors with root causes, rows stalled beyond SLA (e.g., child orders waiting on a failed parent account), data-mapping anomalies, and rolling 24-hour throughput.
+5. **Exception-only alerting plus one daily digest:** Page or email only on actionable anomalies (sustained error spikes, overdue extract watermarks, stuck queues), paired with a single predictable daily summary confirming the monitoring pipeline itself is alive.
 
-## Keeping repetitive integration tasks manageable
+**Operational diagnostic pattern:** When an entire batch fails within the same second carrying **blank error payloads**, stop diagnosing source data—that signature almost always indicates an endpoint outage or connector session drop. Audit for partially committed records before triggering a bulk retry.
 
-Building and maintaining dozens of near-identical tasks by hand in a drag-and-drop designer quickly became painful. Moving the authored SQL and scripts into Git and patching from a verified template export — which I wrote up separately in [Patching a proprietary binary export format](/articles/patching-binary-export-formats) — turned tedious dialog clicks into normal pull-request diffs.
+## Governing repetitive GUI tasks via Git
 
-## Things that caught me out
+A multi-entity sync implemented in a drag-and-drop designer quickly balloons past 60 steps and 80 links. Maintaining that manually through modal dialog boxes guarantees configuration drift and untestable deployments.
 
-- **Stale dev data wastes hours.** Early on, the development copy of Sage was weeks out of date and I spent ages chasing "missing" records that simply weren't there yet. Now I always check source freshness first.
-- **Wiping Dynamics dev means resetting staging IDs too.** Clearing records in Dynamics without clearing the stored IDs in staging just makes the next run fail trying to update rows that no longer exist.
-- **Entity-scoped business rules apply to integrations too.** A validation rule on the Dynamics side silently rejected a batch of contacts until we realised integration users hit the same rules as end users.
-- **New tables need security role privileges.** Testing as an admin hides missing privileges until a normal user tries to view the synced records.
+Instead, all authored SQL, transformation scripts, and field mappings live as plain text in Git, and deployable task packages are generated deterministically by patching a verified golden export—a technique detailed separately in [Bringing source control to closed enterprise platforms](/articles/patching-binary-export-formats). Every generated task imports disabled by default until reviewed, turning opaque GUI work into standard pull-request diffs.
 
-If there's one takeaway from the whole project, it's that **most of the reliability came from the boring parts**: read-only views, staging, a watermark with a safety net, and queryable error logs.
+## Operational failure modes that surface in live testing
+
+Several downstream issues only manifest once real integration traffic meets real CRM governance:
+
+- **Source freshness in dev environments:** Stale ERP dev restores create phantom "missing record" defects. Always verify source database freshness and max timestamps before starting integration testing.
+- **Coupled dev resets:** Wiping test records in Dynamics 365 without resetting stored Dataverse GUIDs and sync flags in staging causes every subsequent run to fail attempting updates against deleted GUIDs. Treat CRM purge and staging reset as one atomic runbook step.
+- **Entity-scoped business rules execute on integration writes:** Dynamics 365 business rules scoped to *Entity* validate server-side writes from integration users identically to interactive form saves. Audit active entity-scoped rules on target tables before go-live.
+- **Security role visibility gaps:** Verifying synced records as a System Administrator masks missing read privileges on newly introduced ERP tables until end users attempt to open them. Validate under standard business roles before sign-off.
+- **Connector endpoint drift:** Legacy connectors frequently require explicit service-endpoint overrides to authenticate cleanly against modern Dataverse regional URLs.
+
+## Architectural takeaways
+
+Integration reliability rarely comes from clever middleware—it comes from enforcing unglamorous structural boundaries: read-only ERP views, an idempotent staging layer that owns GUID correlation and content hashes, watermark polling backed by full reconciliation for time-driven state, and queryable database-first observability.

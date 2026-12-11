@@ -4,53 +4,53 @@ import { SITE } from '@/site.config';
 import { withBase } from '@/utils/url';
 ---
 
-<BaseLayout title="About" description={`About ${SITE.name}, a personal dev notebook and build log.`}>
+<BaseLayout title="About" description={`About ${SITE.name} — engineering principles, focus areas, and architecture notes on Dynamics 365 and Dataverse.`}>
   <section class="border-b border-[var(--rule)] bg-drafting-grid">
     <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
       <div class="font-mono text-xs uppercase tracking-widest text-[var(--teal)]">04 // About</div>
       <h1 class="mt-2 font-display text-3xl font-bold text-[var(--ink)] sm:text-4xl">About {SITE.name}</h1>
       <p class="mt-3 max-w-2xl text-base text-[var(--ink-muted)]">
-        Who writes this, how I prefer to build things, and what ends up on the site.
+        Background, engineering principles, and the architectural problems documented on this site.
       </p>
     </div>
   </section>
 
   <section class="mx-auto max-w-4xl px-4 py-12 sm:px-6 space-y-10">
     <div class="prose prose-drafting max-w-none">
-      <h2>Hi, I&apos;m Toby</h2>
+      <h2>Background</h2>
       <p>
-        I&apos;m a Dynamics 365 and Power Platform developer in the UK, nearly nine years in the role. Most weeks are a mix of plug-ins, Power Pages portals, ERP integrations and support investigations.
+        I&apos;m Toby, a UK-based Dynamics 365, Power Platform, and .NET specialist with nearly nine years across multi-client delivery and support estates. Day-to-day work spans server-side Dataverse architecture, Power Pages portals, on-premises-to-cloud ERP integrations, security posture reviews, and inherited-estate takeovers.
       </p>
       <p>
-        This site is mainly my public notebook of things that worked (and a few that didn&apos;t) rather than a set of textbook rules.
+        This site is an independent engineering reference: concrete patterns, failure modes, and design trade-offs drawn from real platform constraints rather than vendor slide decks.
       </p>
 
-      <h2>A few habits I&apos;ve picked up</h2>
-      <p>Nothing revolutionary — just things that have saved me time after getting them wrong first:</p>
+      <h2>Engineering principles</h2>
+      <p>A set of operating rules that consistently reduce operational risk across long-lived Dynamics 365 estates:</p>
       <ul>
-        <li><strong>Reach for the right tool for the job.</strong> Power Automate is great for approvals and notifications, while C# plug-ins or Custom APIs are usually easier to live with when logic gets complex or needs to stay transactional.</li>
-        <li><strong>Keep changes in source control where practical.</strong> Whenever a change can live as plain text in Git instead of buried inside a UI designer, future-me is always grateful when something breaks.</li>
-        <li><strong>Work with the platform first.</strong> Use what Dataverse already gives you before inventing a custom workaround, and stick to real source data rather than making up placeholder values to keep an integration happy.</li>
-        <li><strong>Test one thing at a time.</strong> Small experiments in a throwaway environment beat guessing against a shared one.</li>
-        <li><strong>Automate the repeat jobs.</strong> Most of the personal tools on this site started because I kept repeating the same tedious manual steps and wanted to see if I could script them instead — often building and iterating alongside AI coding tools to learn faster and see where they fall short.</li>
+        <li><strong>Match the execution runtime to the transactional boundary.</strong> Power Automate is well suited to approvals, notifications, and lightweight orchestration. Complex domain logic, validation, and anything requiring synchronous transaction guarantees belong in C# plug-ins or Custom APIs.</li>
+        <li><strong>Treat source control as the system of truth.</strong> Configuration trapped inside point-and-click designers cannot be reviewed, diffed, or audited reliably. Where a platform component can be expressed as declarative text in Git—schemas, plug-in step registrations, portal metadata, integration SQL—it should live there.</li>
+        <li><strong>Respect system-of-record boundaries and platform primitives.</strong> Build on Dataverse&apos;s native capabilities before introducing custom abstractions, never mutate an upstream ERP schema to serve a downstream sync, and never fabricate synthetic identifiers to paper over source-data gaps.</li>
+        <li><strong>Design for read-only safety and explicit write gates.</strong> Diagnostics, discovery, and auditing tools should enforce read-only execution at the transport layer. Any tool that mutates an environment needs an explicit review plan and blast-radius controls that make hitting production by accident structurally difficult.</li>
+        <li><strong>Keep deterministic engineering separate from AI judgement.</strong> Validation, metadata extraction, deployment mechanics, and verification belong in deterministic code with clear exit contracts. Where LLMs add value—such as narrative synthesis or bounded coding loops—constrain them with explicit evidence, cost telemetry, and automated post-checks.</li>
       </ul>
 
-      <h2>What I&apos;ve been tinkering with</h2>
+      <h2>Current focus</h2>
       <ul>
-        <li><strong>Personal Dataverse CLI tooling:</strong> small .NET tools for safer dev checks, read-only environment discovery, and taking the repetition out of everyday admin jobs.</li>
-        <li><strong>AI coding loops on test backlogs:</strong> experimenting with how far agent workflows can go on real-looking Dynamics work items, what they cost, and where they still trip up.</li>
-        <li><strong>Legacy integration formats:</strong> figuring out safer ways to maintain repetitive tasks in older on-premises tools without clicking through dozens of dialogs by hand.</li>
-        <li><strong>Power Pages security checks:</strong> getting better at spotting the quiet configuration mistakes that tend to build up over time.</li>
+        <li><strong>Platform-neutral delivery and estate discovery (.NET):</strong> separating read-only metadata discovery, app-scoped boundary analysis, and governed dev deployments from hardcoded platform assumptions.</li>
+        <li><strong>Unit economics and guardrails for AI coding workflows:</strong> measuring where autonomous delivery loops burn tokens and wall-clock time on Dynamics 365 work items, and designing machine-readable CLI contracts that eliminate retry loops.</li>
+        <li><strong>Source-controlling legacy integration estates:</strong> replacing brittle GUI maintenance in closed on-premises integration tools with deterministic, byte-verified template patching driven from Git.</li>
+        <li><strong>Power Pages security architecture:</strong> repeatable, metadata-first security posture assessments focused on layered misconfigurations across table permissions, Web APIs, response headers, and OIDC identity boundaries.</li>
       </ul>
 
-      <h2>Setup</h2>
+      <h2>Working environment</h2>
       <p>
-        Most of my week happens on a Mac, with a Windows machine on standby for the Dynamics and legacy tools that still only run on Windows. Notes go into an Obsidian vault first while I&apos;m working through something, and the posts here are tidied-up versions of those notes.
+        Primary development runs on macOS, paired with cross-platform .NET tooling and Linux-compatible CI workflows, with Windows retained strictly for vendor thick clients that have no cross-platform equivalent. Technical findings are captured in a structured local knowledge base during delivery and distilled into generalisable write-ups here.
       </p>
 
-      <h2>About the site</h2>
+      <h2>Purpose of the site</h2>
       <p>
-        Half of this is a reference for myself so I don&apos;t have to re-debug the same issue six months later. Nothing here is meant to be the final word on how to do things — if a write-up saves someone else an afternoon, that&apos;s a bonus.
+        Every article here is written to serve two audiences: as a durable architectural reference for future engagements, and as practical, field-tested guidance for teams navigating the same Dataverse, integration, and governance trade-offs.
       </p>
 
       <h2>Disclaimer</h2>

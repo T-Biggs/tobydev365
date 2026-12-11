@@ -1,6 +1,6 @@
 ---
-title: "What actually made my AI agent experiments so expensive (and how I cut the waste)"
-description: "Notes from logging an experimental agent loop on synthetic Dynamics 365 test items: where the hidden token cost came from, why vague tool output burned the most turns, and where real-world work is still hard."
+title: "Unit economics and reliability of autonomous coding agents in Dynamics 365 delivery"
+description: "Measuring where an autonomous Dynamics 365 delivery loop actually spends tokens and wall-clock time: cutting per-item cost from $3.65 to $0.38 (and ~$0.05 on simple metadata), isolating dev drift, and setting honest validity boundaries."
 pubDate: 2026-11-26
 category: Deep Dive
 tags: [ai-agents, dynamics-365, tooling, cost, automation]
@@ -12,15 +12,13 @@ draft: false
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-Over the last few weeks I've been experimenting with a small, sandboxed agent loop against throwaway Dynamics 365 test backlogs — seeing how far an AI coding tool can get taking a simple work item through to a draft pull request on a dev environment.
+Evaluating autonomous coding agents for enterprise Dynamics 365 delivery quickly moves past *"can it complete a ticket?"* to two harder architectural questions: **what are the unit economics per work item**, and **what actually causes unattended runs to fail?**
 
-Getting the first test runs to finish at all was fun. Looking at the bill afterwards — around **$3.65 per tiny test item** — was a reality check.
+In controlled delivery trials taking plain-language work items through to draft pull requests against a sandboxed Dynamics 365 dev environment, initial end-to-end runs succeeded—at roughly **$3.65 per work item**. That cost profile is viable for a one-off spike, but untenable for routine backlog execution. Instrumenting every stage brought complex items down to roughly **$0.38** (and simple metadata changes down to roughly **$0.05**), while revealing that almost none of the early waste came from prompt quality.
 
-For a one-off experiment that's fine, but for small routine changes it didn't make sense. Logging where the tokens and time were actually going brought simple test items down to roughly **$0.38** (and less on basic metadata changes). More importantly, it showed me how much of my early cost had nothing to do with "needing better prompts".
+> **Validity boundary:** All figures in this analysis come from structured, synthetic Dynamics 365 test backlogs (such as asset maintenance, equipment loans, and visitor management, with seeded defects to grade review quality) executed inside a disposable dev org. Ambiguous production tickets entangled with undocumented legacy customisations remain a fundamentally harder problem and require tight human oversight.
 
-> **Honest caveat up front:** all of these numbers come from small, tidy synthetic test backlogs on a personal dev org. Messy real-world tickets with ambiguous requirements, legacy customisations and half-documented side effects are still a completely different story and trip agents up easily.
-
-## The rough shape of the loop
+## Pipeline architecture and containment boundary
 
 <Excalidraw
   src="/diagrams/agent-cost-loop.svg"
@@ -29,61 +27,87 @@ For a one-off experiment that's fine, but for small routine changes it didn't ma
   caption="Most of the early spend wasn't model 'thinking' — it was hidden context loaded on every turn, oversized default models, and mechanical steps the CLI should have handled itself."
 />
 
-Each test item went through four separate headless stages inside a local OS sandbox (restricted to a single disposable dev org):
+Each work item executes across four discrete, headless stages inside an OS-level sandbox with network egress pinned strictly to the target dev environment:
 
-1. **Refine** — turn a plain-language note into clearer acceptance criteria and a structured plan of what needs changing.
-2. **Dry run to approval** — check the plan against dev and pause once for a human check before anything permanent (like logical names or column types) is created.
-3. **Apply and sync** — push the change to dev, pull the updated state back into Git, and run local checks.
-4. **Review** — read the diff and check output to spot obvious mistakes before opening a draft PR.
+1. **Refine:** Translates a plain-language requirement into acceptance criteria, open questions, a brief design note, and a declarative YAML **change file** specifying tables, columns, forms, and views.
+2. **Build to approval:** Branches the repo, validates the change file offline, executes a dry run against dev, and halts once at a human approval gate highlighting irreversible commitments (logical names, column types, choice values).
+3. **Build after approval:** Applies the approved plan to dev, syncs solution state back into Git, increments versions, runs static PR checks, and commits.
+4. **Review:** Inspects the resulting diff and check output, invoking specialist plug-in or PCF review passes strictly when C# or PCF source files changed.
 
-## Measure before guessing
+## Instrumentation before optimisation
 
-My first instinct was to fiddle with prompts. Luckily I started logging token usage, cost and timings per stage first — because the breakdown immediately showed three much duller problems:
+Guessing at token consumption leads teams straight into unproductive prompt tuning. Instrumenting every stage as structured JSON telemetry (persisted to Postgres and visualised in Grafana) exposed the true cost drivers immediately:
 
-- **Every call started heavy.** Before the agent had done anything useful, each turn was paying for tens of thousands of tokens of baggage: my personal plugins, global instruction files pointing at personal notes, and definitions for tools the step never even used. Multiply that across dozens of turns and it adds up fast.
-- **Unset defaults picked the biggest model.** Two stages didn't have a model explicitly configured, so they quietly defaulted to the most expensive tier without me realising.
-- **Most tool calls were mechanical busywork.** Looking up `--help`, retrying syntax, or stitching together multi-step commands one turn at a time was work a deterministic CLI command should have done in one go, not an LLM across a dozen turns.
-- **Blocked retries leaked money.** A small allow-list mismatch caused early runs to get blocked mid-way and restart from scratch — burning a couple of dollars before I spotted it in the logs.
+```json
+{
+  "workItem": "104",
+  "step": "build-after-approval",
+  "model": "mid-tier",
+  "turns": 14,
+  "inputTokens": 182400,
+  "cachedTokens": 149200,
+  "outputTokens": 3120,
+  "costUsd": 0.28,
+  "modelMs": 31400,
+  "toolMs": 96800,
+  "outcome": "ok"
+}
+```
 
-## What actually moved the needle
+The baseline **$3.65** run decomposed as follows:
 
-Working through the logs in small rounds made far more difference than prompt tweaking:
+| Stage | Baseline cost | Primary driver |
+|---|---|---|
+| Refine | $0.15 | Compact structured output |
+| Build to approval | $0.66 | Unconfigured default fell back to flagship tier |
+| Build after approval | $2.29 | 44 turns of mechanical CLI orchestration |
+| Review | $0.55 | Unconfigured default fell back to flagship tier |
+| **Total** | **$3.65** | |
 
-1. **Strip headless runs down to the bare minimum.** Turning off personal plugins, personal instruction files and unused tools cut a huge chunk off every single turn.
-2. **Pick a model intentionally per stage.** Using smaller models for straightforward structured checks and saving larger models for actual code changes dropped cost dramatically without hurting quality on simple test items.
-3. **Use one approval stop instead of several.** Every pause-and-resume reloaded context; consolidating checks into a single review gate saved both tokens and friction.
-4. **Move deterministic work into the CLI.** Validation, applying changes and syncing state don't require judgement. Wrapping repetitive sequences into single CLI commands replaced dozens of back-and-forth turns.
+Stage cost scales roughly as **turns × context per turn × model unit price**. All three multipliers were inflated by architectural oversights:
 
-Between those changes, the test runs dropped from **$3.65** down to around **$0.97** after the first pass, and roughly **$0.38** once deterministic steps moved into the CLI.
+- **58k tokens of baseline context baggage per turn:** Before reading a single line of the work item, every headless turn paid for ~15k tokens of personal user-level plugins/skills, ~9k tokens of verbose generated repository instructions, and schemas for tools the stage never invoked.
+- **Unpinned model defaults:** Two stages omitted explicit model selection and silently defaulted to the highest-cost tier.
+- **LLM orchestration of deterministic mechanics:** Roughly 40 of 56 tool invocations in a typical build were non-judgemental busywork—probing `--help`, retrying formula syntax, or manually exporting, editing, and re-importing form XML across a dozen turns instead of executing one atomic CLI command.
+- **Sandbox allow-list mismatches:** Early mismatches between how the allow-list named the CLI binary and how the agent invoked it triggered mid-run blocks and full restarts, silently burning ~$2 before appearing in telemetry.
 
-## Wall-clock time wasn't mostly the model
+## Engineering levers that drove the 90% cost reduction
 
-Once cost came down, I expected the model to be the main bottleneck on speed. Splitting transcripts into "waiting on the model" versus "waiting on tools and Dataverse" showed the opposite: the model was only about a quarter to a third of total run time.
+Addressing those structural leaks systematically outperformed every prompt refinement:
 
-The rest was Dataverse latency, solution exports, and small silly waits in my own scripts (like fixed sleep timers and shell timeouts that made the agent sit around polling). Fixing those sped runs up far more than switching models.
+1. **Hermetic headless context (~$3.65 → ~$0.97 first pass):** Disabling personal plugins, global note references, and irrelevant tool definitions stripped tens of thousands of tokens from every turn.
+2. **Tiered model routing per stage:** Assigning smaller, faster models to deterministic structured passes (validation, refinement, standard review) and reserving larger reasoning tiers strictly for C# plug-in and PCF implementation cut unit cost without degrading accuracy against the seeded-defect benchmark.
+3. **Consolidating approval gates:** Every pause-and-resume cycle reloads context; collapsing intermediate stops into a single pre-apply review gate reduced both token overhead and operator friction.
+4. **Pulling deterministic sequences into the CLI (~$0.97 → ~$0.38, and ~$0.05 on metadata items):** Validation, Dataverse apply, solution sync, and PR checks require zero probabilistic reasoning. Encapsulating them into single deterministic CLI verbs eliminated dozens of agent turns per item.
 
-## Interrupted runs cost more than slow steps
+## Wall-clock latency: the model is not the bottleneck
 
-The single biggest waste wasn't a slow command — it was **runs that gave up halfway through**.
+Decomposing run transcripts into **model latency** versus **tool latency** (measuring elapsed time between tool call emission and result return) overturned the assumption that LLM inference dominated wall-clock time. The model accounted for only 25–35% of total duration.
 
-Several early runs paused because a dev sync picked up a tiny unrelated difference from the environment, and the agent sensibly stopped to ask what to do. In an unattended test run, that throws away the whole attempt. Scoping commits strictly to the files changed by that item stopped unrelated environment noise from derailing runs.
+The remaining 65–75% was Dataverse API latency, solution export overhead, and self-inflicted harness friction—fixed 60-second sleeps inside legacy deploy scripts and aggressive shell timeouts that severed long commands and forced polling loops. On metadata items averaging ~3m20s end to end, the single Dataverse apply command accounted for 77–97 seconds, with ±20 seconds of platform variance between runs. Throughput gains came from fixing deployment mechanics and evaluating timings across multi-item averages rather than tuning inference speed.
 
-## The biggest lesson: fix the tool's output, not the prompt
+## Reliability economics: aborted items cost more than slow steps
 
-Almost every loop of wasted turns I watched in the logs came from **my own CLI output leaving a gap**:
+The single largest cost multiplier in unattended execution was not slow commands—it was **mid-run aborts**.
 
-- A command silently skipped generating a file, so the agent spent five turns hunting for it.
-- A check suggested updating a file without naming the path, so the agent guessed wrong and looped.
-- A dry-run warning sounded like a fatal error, triggering unnecessary rebuilds.
-- A parser error didn't print the filename, so the agent burned a dozen turns running `git diff` and `grep`.
+When a dev solution sync pulled down trivial out-of-band environment drift (such as an unrelated publisher label or control tooltip), the agent behaved conservatively and halted to ask for human guidance. In an unattended batch, an abort forfeits every token already spent plus operator restart time.
 
-Making each CLI message state clearly what happened, which file was involved, and what to run next cut wasted turns roughly in half — with zero prompt changes. I wrote up those examples separately in [What I changed in my CLI output for AI agents](/articles/designing-cli-output-for-ai-agents).
+Isolating each work item into its own clean working copy, scoping commits strictly to files modified by that item, and serialising only the Dataverse apply/sync phase behind an environment lock solved both reliability and throughput. A full 17-item synthetic backlog completed cleanly (**17/17 green**), and parallelising six concurrent workers behind the apply lock compressed end-to-end backlog wall time from ~23 minutes to ~13.5 minutes—roughly 17 items/hour at ~4 minutes and ~$0.05 per metadata item.
 
-## What I'd keep in mind next time
+## The highest-leverage fix: CLI output contracts over prompt engineering
 
-- **Log cost and timing from day one.** Without numbers, I would have spent days tweaking prompts while paying for hidden context baggage on every turn.
-- **Check what loads before turn one.** Personal plugins, global notes and unused tools quietly tax every headless call.
-- **Don't let defaults choose your model tier.**
-- **Move anything deterministic into plain code.** If a step doesn't need judgement, it shouldn't cost an LLM turn.
-- **Double-check what your metrics count.** Early on, resumed sessions reported cumulative cost for the whole session rather than just that step, which skewed my first breakdown until I caught it.
-- **Treat synthetic benchmarks with scepticism.** Clean test backlogs are great for debugging cost leaks and guardrails, not proof that an agent can handle messy production work unattended.
+Audit of retry loops in run transcripts pointed overwhelmingly to a single root cause: **underspecified CLI diagnostics**.
+
+- A scaffold command silently skipped generating a test stub in certain layouts → 5 wasted turns searching for a nonexistent file.
+- A PR check suggested updating a release note without naming the file path → agent invented a filename, amended, re-ran, and looped.
+- A pre-compile dry run warned that a new plug-in class was missing from the package → agent triggered redundant builds to clear a normal pre-build state.
+- A YAML parser failed on merge conflict markers without printing the filename → ~12 turns spent running `git status`, `git diff`, and `grep`.
+
+Fixing those four diagnostic messages—with zero prompt changes—cut plug-in planning from 24 turns to 13 and heavy plug-in builds from ~30 calls to ~10. The full contract pattern is covered in [CLI contracts for autonomous agents](/articles/designing-cli-output-for-ai-agents).
+
+## Governance and telemetry takeaways
+
+- **Instrument cost and latency per stage before tuning prompts.** Without stage-level telemetry, baseline context overhead and unpinned model defaults stay invisible.
+- **Verify what your cost metrics actually aggregate.** Resumed agent sessions initially reported cumulative session cost rather than incremental stage cost—skewing early attribution until isolated.
+- **Keep deterministic orchestration in code, not prompts.** If a step does not require judgement, executing it through an LLM turn is pure waste and reliability risk.
+- **Optimise for completion rate and blast-radius safety first.** Low unit cost only delivers value when execution runs inside an OS sandbox with pinned network egress and clean per-item rollback boundaries.

@@ -1,6 +1,6 @@
 ---
-title: "Seven things I check first in a Power Pages security review"
-description: "How I run a read-only Power Pages security audit from a downloaded portal snapshot, the seven misconfigurations that show up most often, and why a short ranked fix list beats a wall of findings."
+title: "Auditing Power Pages security posture from metadata snapshots: seven structural failure modes"
+description: "A repeatable, read-only methodology for reviewing Power Pages portals from downloaded YAML and Liquid metadata—covering the seven layered misconfigurations that create real exposure and how to structure phased remediation."
 pubDate: 2026-11-18
 category: Deep Dive
 tags: [power-pages, security, dataverse, web-api]
@@ -11,15 +11,15 @@ draft: false
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-Most Power Pages security issues aren't exotic platform bugs. They're configuration mistakes layered up over months of quick fixes, copied templates and settings nobody dared delete once the portal went live.
+Most real-world Power Pages security exposures are not exotic platform zero-days. They are layered configuration failures accumulated over months of tactical hotfixes, duplicated starter templates, and permissive settings that nobody felt confident removing once a portal went live.
 
-I'm not a dedicated security researcher — these are just the practical things I've learned to check first after bumping into them on real portals. I always start strictly read-only: download the site metadata locally with `pac pages download`, open the folder in an editor, and search through the YAML, Liquid (Power Pages' server-side templating language), JavaScript and site settings as code. Everything is searchable, nothing touches production, and you see what's actually deployed rather than what someone remembers configuring.
+An effective security posture review starts strictly read-only against the actual deployed configuration—not architecture diagrams or institutional memory. Downloading the complete portal metadata locally with `pac pages download` exposes every site setting, web role, table permission, Liquid template, and client script as searchable plain text without touching production:
 
 ```bash
 pac pages download --path ./portal-snapshot --webSiteId <website-guid> --modelVersion 2
 ```
 
-These are the seven things I look for first.
+Because Power Pages security operates across multiple independent layers, a single permissive rule in one layer routinely neutralises strict controls configured in another.
 
 <Excalidraw
   src="/diagrams/power-pages-security-layers.svg"
@@ -28,114 +28,114 @@ These are the seven things I look for first.
   caption="Each layer only protects what the layers beside it don't bypass — a single legacy Global permission or wildcard CSP quietly undermines tighter rules elsewhere."
 />
 
-## 1. Plain-text secrets sitting in site settings
+These are the seven structural failure modes to evaluate first on any Power Pages estate.
 
-Site settings live in Dataverse as regular table rows (`mspp_sitesetting` / `adx_sitesetting`), and they get pulled straight into source control when you download a site. It's surprisingly common to find live secrets stored in them in plain text:
+## 1. Plain-text secrets persisted in site settings
+
+Portal site settings are ordinary Dataverse rows (`mspp_sitesetting` / `adx_sitesetting`). Whenever a portal is exported into source control or backed up via ALM pipelines, those values travel straight into Git. Audits routinely uncover live credentials stored verbatim in site settings:
 
 - OpenID Connect client secrets (`Authentication/OpenIdConnect/*/ClientSecret`)
-- Payment webhook signing secrets
-- API keys tucked into custom JSON site settings
+- Payment provider webhook signing secrets
+- Third-party API keys embedded in custom JSON site settings
 
-The trap that catches people out is assuming a Key Vault flag protects everything automatically. You can have a "use Key Vault" setting switched on and still have old plain-text secrets sitting right next to it in other rows. Anyone with read access to site settings in Dataverse, or anyone who gets a copy of the downloaded portal source, can read them.
+A recurring misconception is assuming that enabling a Key Vault feature flag automatically protects every secret on the site. Legacy plain-text rows frequently remain active alongside Key Vault references, readable by anyone with table read access in Dataverse or read access to the portal repository.
 
-**What to do:** move every secret to Azure Key Vault references or environment variables, delete the plain-text values, and rotate any secret that has already been committed or shared in a portal export.
+**Remediation standard:** Migrate every secret to Azure Key Vault references or managed environment variables, purge all plain-text rows from Dataverse and metadata exports, and rotate any credential that has ever landed in source control or an unencrypted snapshot.
 
-## 2. Global table permissions layered over Contact-scoped ones
+## 2. Additive Global table permissions defeating Contact-scoped isolation
 
-Table permissions control which Dataverse records a portal user can reach, and the scopes (`Global`, `Account`, `Contact`, `Parent`, `Self`) are additive. A portal grants the **union** of every active permission attached to a user's web roles.
+Power Pages table permissions (`Global`, `Account`, `Contact`, `Parent`, `Self`) are strictly **additive**. A user's effective access is the union of every active permission linked to any of their assigned web roles.
 
-A classic mistake looks like this when you lay every permission for the same table side by side:
+Viewing permissions one record at a time hides cross-rule overrides. Flattening every active permission into a single matrix grouped by table exposes them immediately:
 
-| Permission | Table | Scope | Rights | Web roles | Risk |
+| Permission | Table | Scope | Rights | Web roles | Effective exposure |
 |---|---|---|---|---|---|
 | My Registrations | `example_registration` | Contact | Read, Write, Create | Authenticated Users | Intended: own rows only |
-| All Registrations (legacy) | `example_registration` | **Global** | Read | **Authenticated Users** | Quietly exposes every user's rows |
+| All Registrations (legacy) | `example_registration` | **Global** | Read | **Authenticated Users** | Exposes every user's rows across lists, Liquid, and Web API |
 
-The Contact-scoped rule looks safe in isolation, but the Global rule sitting beside it lets any signed-in user read everyone else's rows through lists, Liquid queries or the Web API.
+In isolation, the Contact-scoped rule appears sound. Paired with the forgotten Global rule on the same `Authenticated Users` role, any signed-in user can enumerate every record in the table through entity lists, Liquid FetchXML queries, or the Portal Web API.
 
-When I audit permissions, I build one flat table of every active permission across the site: **table, scope, rights, web roles**. Looking at every row for the same table side by side makes overlaps obvious in minutes. Check for orphaned permissions with no web roles too, and confirm which web roles are auto-assigned (`Authenticated Users`, `Anonymous Users`) versus manually granted.
+Audit every active table permission in a single flat inventory (**table, scope, rights, web roles**), flag orphaned permissions with no attached web roles, and verify which roles are auto-assigned (`Authenticated Users`, `Anonymous Users`) versus explicitly granted.
 
-## 3. Portal Web API settings and stale column lists
+## 3. Over-exposed Portal Web API schemas and dormant settings
 
-The Power Pages Web API is controlled by site settings (`Webapi/<table-name>/enabled` and `Webapi/<table-name>/fields`). Two patterns cause trouble:
+Portal Web API access is governed by two site-setting pairs (`Webapi/<table-name>/enabled` and `Webapi/<table-name>/fields`). Two misconfigurations create unnecessary data exposure:
 
-- **Wildcards (`*`) in `fields`.** Putting `*` exposes every column on the table, including internal flags, pricing columns or notes you never meant to send to the browser. Microsoft has deprecated `*` on anonymous system tables (returning error `90040122`), but custom tables and authenticated endpoints still need explicit column lists.
-- **Leftover settings after turning an endpoint off.** Even when `enabled` is `false`, check whether sensitive column names are still listed in `fields` — if someone flips `enabled` back to `true` during troubleshooting, those columns go live immediately.
-
-Compare what you want in `sitesetting.yml`:
+- **Wildcard field projection (`fields: "*"`).** Exposing `*` returns every column on the table—including internal workflow flags, margin/pricing attributes, and staff notes never intended for the browser. Microsoft has deprecated `*` on anonymous system tables (returning error `90040122`), but authenticated endpoints and custom tables still require explicit column allow-lists.
+- **Dormant column lists on disabled endpoints.** Even where `enabled` is set to `false`, stale `fields` definitions left behind represent latent risk: flipping `enabled` back to `true` during support triage immediately exposes every listed column.
 
 ```yaml
-# Avoid: exposes every column on the table
+# High risk: projects every column on the table to the browser
 Webapi/example_registration/enabled: "true"
 Webapi/example_registration/fields: "*"
 
-# Better: explicit allow-list of the exact columns the UI reads
+# Least privilege: explicit allow-list of exact columns required by the UI
 Webapi/example_registration/enabled: "true"
 Webapi/example_registration/fields: "example_registrationid,example_status,createdon"
 ```
 
-List every `Webapi/*` site setting alongside the table permissions for that table. An endpoint is only as tight as the looser of the two.
+Always evaluate `Webapi/*` settings side by side with the underlying table permissions—an endpoint's true security boundary is always the looser of the two.
 
-## 4. CORS and framing headers that cancel out your defences
+## 4. Contradictory CORS and CSP framing headers
 
-Portal response headers are also configured via site settings, and two combinations cause trouble:
+HTTP response headers are configured through site settings and are easily undermined by conflicting directives:
 
-- **Overly broad CORS rules.** Setting `Access-Control-Allow-Origin: *` alongside `Access-Control-Allow-Credentials: true` and wildcard allowed headers is both invalid under the browser CORS specification and a strong sign that cross-origin access was opened up without review. Restrict origins to the exact hostnames that legitimately need to call the portal.
-- **`frame-ancestors *` in CSP overriding `X-Frame-Options`.** Many sites set `X-Frame-Options: SAMEORIGIN` to block clickjacking, and also have a loose `Content-Security-Policy` (CSP) header with `frame-ancestors *`. In modern browsers, CSP `frame-ancestors` takes precedence over `X-Frame-Options`, so any site on the internet can still embed the portal in an iframe.
+- **Invalid wildcard credentialed CORS.** Combining `Access-Control-Allow-Origin: *` with `Access-Control-Allow-Credentials: true` and wildcard allowed headers violates the browser CORS specification and indicates cross-origin policy was opened broadly without threat modelling. Restrict allowed origins to explicit trusted hostnames.
+- **CSP `frame-ancestors *` overriding `X-Frame-Options`.** Portals commonly ship with `X-Frame-Options: SAMEORIGIN` to mitigate clickjacking while simultaneously emitting a broad `Content-Security-Policy` containing `frame-ancestors *`. Modern browsers give CSP `frame-ancestors` precedence over `X-Frame-Options`, silently re-enabling third-party iframe embedding across the internet.
 
 ```text
-# Loose (overrides X-Frame-Options: SAMEORIGIN)
+# Contradictory: frame-ancestors * overrides X-Frame-Options: SAMEORIGIN
 Content-Security-Policy: frame-ancestors *; connect-src *; form-action *;
 
-# Tightened to the exact hosts that legitimately embed or receive requests
+# Hardened: restricted strictly to authorised embedding and API hosts
 Content-Security-Policy: frame-ancestors 'self' https://www.example.com; connect-src 'self' https://api.example.com; form-action 'self';
 ```
 
-Verify the actual headers returned by the live portal with `curl -sI https://<portal-host>/` rather than assuming the site settings took effect (caching and duplicate setting rows can both mask changes).
+Never rely solely on metadata inspection for headers—confirm the live HTTP response directly via `curl -sI https://<portal-host>/`, as portal caching and duplicate site-setting rows frequently cause runtime headers to diverge from expected configuration.
 
-## 5. OpenID Connect validation flags and brute-force limits
+## 5. Weakened OpenID Connect validation and misconfigured brute-force throttling
 
-If the portal uses an external OpenID Connect (OIDC) identity provider, inspect every `Authentication/OpenIdConnect/*` setting:
+Where a portal authenticates via an external OpenID Connect (OIDC) provider, audit every `Authentication/OpenIdConnect/*` setting:
 
-- Check that **`ValidateIssuer`** and **`ValidateAudience`** aren't turned off. Disabling them is a common debugging shortcut during initial setup that accidentally survives into production.
-- Check whether open registration, local login and invitations match what the site actually intends to allow.
-- Check login-throttling thresholds — and watch Microsoft's exact spelling. The official IP lockout setting is famously spelt `Authentication/LoginThrottling/MaxInvaildAttemptsFromIPAddress` (*Invaild*, not *Invalid*). Fixing the typo yourself causes the portal to ignore the setting silently.
+- **Token validation flags:** Confirm that `ValidateIssuer` and `ValidateAudience` are not set to `false`. Engineers routinely disable both while debugging initial identity federation and fail to re-enable them before go-live.
+- **Account provisioning boundaries:** Verify that open registration, local login, and invitation-only flags match the intended identity governance model.
+- **Login throttling and platform spelling traps:** Check lockout thresholds—and respect Microsoft's exact legacy spelling. The IP lockout setting is `Authentication/LoginThrottling/MaxInvaildAttemptsFromIPAddress` (*Invaild*, not *Invalid*). "Correcting" the spelling causes the portal to ignore the setting silently.
 
-## 6. Client-side-only rules and unescaped Liquid / FetchXML
+## 6. Client-side-only business controls and unescaped Liquid / FetchXML
 
-Whenever a portal handles bookings, pricing, eligibility or approvals, inspect the custom JavaScript and Liquid templates carefully:
+Any portal handling financial bookings, rate eligibility, discount codes, or approval state transitions must be audited for trust-boundary inversions:
 
-- **Business rules that only live in JavaScript.** Hiding a button, forcing an "invoice only" path or checking rate eligibility in browser JS is a UX convenience, not a security control. Anyone can edit the request in DevTools; enforce those rules on the server (plug-ins, Azure Functions or server-side validation).
-- **Query string values interpolated straight into FetchXML.** Watch for Liquid templates that pull `request.params['...']` and drop it straight into a `{% fetchxml %}` filter without escaping XML characters:
+- **Enforcement trapped in browser JavaScript.** Hiding buttons, forcing an invoice-only checkout path, or validating pricing tiers exclusively in client-side JS provides UX guidance, not access control. Any caller can replay or tamper with the HTTP payload via DevTools. Authoritative validation must execute server-side (Dataverse plug-ins, Custom APIs, or authenticated Azure Functions).
+- **Raw query-parameter interpolation in Liquid FetchXML.** Interpolating `request.params['...']` directly into a `{% fetchxml %}` condition without XML escaping enables FetchXML injection:
 
 ```liquid
-{# Fragile: raw query parameter dropped straight into FetchXML #}
+{# Vulnerable: raw query parameter interpolated straight into FetchXML #}
 <condition attribute="example_code" operator="eq" value="{{ request.params['code'] }}" />
 
-{# Safer: escape XML characters (and validate expected format first) #}
+{# Hardened: XML-escape untrusted input (after validating expected format) #}
 {% assign safe_code = request.params['code'] | default: '' | strip | xml_escape %}
 <condition attribute="example_code" operator="eq" value="{{ safe_code }}" />
 ```
 
-- **Unescaped output and `| liquid`.** Rendering user-supplied values or search strings with raw concatenation or the `| liquid` filter opens up cross-site scripting (XSS) or template-injection paths, even on pages you forgot were still reachable. Use `| escape` when outputting untrusted text into HTML.
+- **Cross-site scripting and server-side template injection.** Rendering untrusted values directly into HTML without `| escape`, or passing user-controlled strings through the `| liquid` filter, introduces XSS and template-injection vectors—even on legacy pages that teams assume are unreachable.
 
-## 7. Leftover pages, duplicate settings and dead templates
+## 7. Orphaned pages, duplicate routes, and conflicting site settings
 
-Older Power Pages sites almost always carry baggage from starter templates and past redesigns:
+Long-lived Power Pages estates routinely retain technical debt from starter portals and historical redesigns:
 
-- **Duplicate pages** (for example `/events-1` alongside `/events`) that weren't given the same web page access control rules as the main page.
-- **Dead starter pages and templates** that are still published and reachable by direct URL, often carrying older JavaScript or Liquid.
-- **Duplicated site settings** where the same setting name appears two or three times with different values, making it unclear which one wins after a cache clear.
+- **Duplicate routes** (such as `/events-1` alongside `/events`) missing the web page access control rules applied to the canonical route.
+- **Published starter pages and templates** still reachable via direct URL, frequently containing legacy Liquid or unmaintained client scripts.
+- **Duplicate site-setting rows** sharing the same setting name with conflicting values, making runtime precedence unpredictable after a portal cache invalidation.
 
-Retiring dead pages and deduplicating settings shrinks the attack surface and makes future changes much less surprising.
+Decommissioning dead routes and deduplicating settings reduces attack surface immediately and eliminates configuration ambiguity during incident response.
 
-## How I structure the fix plan
+## Structuring remediation so it actually ships
 
-A 40-page audit dump usually sits in someone's inbox because nobody knows where to start without breaking production. Instead, I group findings into small, ordered phases:
+Delivering a monolithic 40-page audit dump usually stalls remediation because operations teams cannot assess blast radius or sequencing safely. A risk-ranked, four-phase execution plan drives action without halting business operations:
 
-1. **Quick wins in one upload:** remove unused Global permissions, tighten Web API field lists, clean up duplicate settings.
-2. **Secrets and rotation:** move plain-text secrets into Key Vault and rotate anything exposed.
-3. **Headers and auth tightening:** narrow CORS/CSP and re-enable OIDC issuer/audience validation, tested first against a staging or test copy.
-4. **Server-side rules and housekeeping:** move browser-only validation to the server and retire dead pages.
+1. **Phase 1 — Zero-downtime hygiene:** Remove unused Global table permissions, replace Web API `*` wildcards with explicit field allow-lists, and deduplicate conflicting site settings in a single controlled upload.
+2. **Phase 2 — Credential governance:** Migrate plain-text secrets to Azure Key Vault references and execute full credential rotation.
+3. **Phase 3 — Transport and identity hardening:** Tighten CORS/CSP directives and re-enable OIDC `ValidateIssuer` / `ValidateAudience` validation, verified first in a non-production replica.
+4. **Phase 4 — Trust-boundary relocation and retirement:** Move client-side-only business enforcement into server-side plug-ins or APIs, and retire orphaned starter pages and templates.
 
-Each phase gets its own smoke test and a rollback note. Most of the risk usually disappears in the first two phases, without turning the whole project into a rewrite.
+Attach an explicit smoke-test script and rollback procedure to each phase. In practice, Phases 1 and 2 eliminate the majority of critical exposure in days rather than triggering a multi-month portal rebuild.

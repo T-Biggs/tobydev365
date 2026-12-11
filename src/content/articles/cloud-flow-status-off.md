@@ -1,6 +1,6 @@
 ---
-title: "When a cloud flow says it's off, but it isn't"
-description: "A short note on a dead end: a production cloud flow listed as Off while it was running, a status dashboard that reported the same wrong answer, and why run history is a better signal than status."
+title: "Control-plane state vs. execution telemetry: why workflow.statecode cannot monitor Power Automate"
+description: "An operational field note on state drift in Dataverse cloud flows: why a flow can show Off while actively executing, why querying workflow.statecode directly inherits the same lie, and how to design reliable behaviour-based health monitoring."
 pubDate: 2026-10-22
 category: Field Note
 tags: [power-automate, dataverse, monitoring, cloud-flows]
@@ -9,92 +9,80 @@ code: ART-04
 draft: false
 ---
 
-This one doesn't have a tidy ending, but it's a trap worth knowing about.
+Observability built on declared configuration state fails silently the moment the control plane drifts from runtime behaviour. In Power Platform, a recurring example of that drift occurs when a solution-aware cloud flow displays conflicting operational states across Microsoft's own portals—and proves why production monitoring must track observed execution rather than metadata flags.
 
-## What I saw
+## The symptom: split-brain flow status
 
-A customer asked why one of their production cloud flows was turned off. In the cloud flows list it showed as **Off**. Open the flow itself, and it showed as **On**. Same flow, same environment, two different answers, depending on which screen you looked at.
+In a live production environment, a critical cloud flow appeared as **Off** in the solution's cloud flows list, yet opening the flow's details page showed it as **On**—and it was actively processing events. Same flow, same environment, two contradictory answers from Microsoft's own UI.
 
-That's an awkward conversation to have. Nobody wants to tell a customer "it depends where you look" when they ask whether their automation is running.
+From an operational governance perspective, ambiguous health reporting is worse than no reporting: stakeholders lose confidence in platform status screens, and support teams risk toggling live automation unnecessarily during triage.
 
-## The plan: just read it from Dataverse
+## Why querying Dataverse directly fails the same way
 
-Solution-aware cloud flows are stored in Dataverse as rows in the `workflow` table, with `category` set to `5` (modern flow) and `type` set to `1` (definition). Their state is the usual `statecode`:
+Solution-aware cloud flows are represented in Dataverse as rows in the `workflow` table with `category = 5` (modern flow) and `type = 1` (definition), exposing activation via `statecode`:
 
 | `statecode` | Meaning |
 |---|---|
-| 0 | Draft (off) |
-| 1 | Activated (on) |
-| 2 | Suspended |
+| `0` | Draft (Off) |
+| `1` | Activated (On) |
+| `2` | Suspended |
 
-Querying every solution-aware cloud flow through the Dataverse Web API (OData v4) takes one `GET`:
+Retrieving all solution-aware cloud flow states via the Dataverse Web API (OData v4) is a single query:
 
 ```http
 GET /api/data/v9.2/workflows?$select=workflowid,name,statecode,statuscode,modifiedon&$filter=category eq 5 and type eq 1&$orderby=name asc
 Prefer: odata.include-annotations="OData.Community.Display.V1.FormattedValue"
 ```
 
-So my plan was simple: build a small HTML web resource inside the app that runs that query, reads every flow's `statecode` straight from Dataverse, and shows the true status of each one in a single list. No Power Automate portal needed, and no confusion between screens.
+The intuitive engineering workaround is to bypass the Power Automate portal UI entirely and surface `workflow.statecode` directly inside an in-app health dashboard.
 
-## Why it didn't work
+In practice, that dashboard reproduced the exact same defect: it reported the running flow as **Off** because Dataverse itself held the stale `statecode = 0` value. The list view was not misrendering anything—it was faithfully reading an out-of-sync control-plane column.
 
-The dashboard worked perfectly, and it was wrong in exactly the same way. It reported the flow as **Off**, because that's what Dataverse said.
+This exposes a fundamental monitoring principle: **a metadata status column records intended platform state, not observed runtime execution.** When the control plane and execution engine diverge (an issue escalated to Microsoft Support), every downstream dashboard built on that column inherits the exact same blind spot.
 
-So the list wasn't misreading anything. It was showing the stored state faithfully, and the stored state disagreed with what the flow itself was doing. Reading the same field more directly doesn't help when the field is the problem.
+## Moving from state checks to execution telemetry
 
-That's the lesson I'd pass on: **a status column only tells you what the platform has recorded, not what's actually happening.** If the two drift apart, every tool built on that column inherits the same answer, including the one you built to get around it.
+The operational question that actually matters is never *"is the switch flipped?"*—it is *"did this automation run on schedule and complete cleanly?"* Answering that requires execution telemetry.
 
-I've raised it with Microsoft support, and the ticket is still open.
+Solution-aware cloud flows can log run history directly into the Dataverse **FlowRun** (`flowrun`) table. Each row records start/end timestamps, duration, terminal status (`Success`, `Failed`, `Cancelled`), trigger type, error code/message, and the parent flow lookup (`_workflowid_value`).
 
-## A better signal: is it actually running?
-
-The question the customer actually cares about isn't "what does the status say?" It's "is this flow doing its job?" For that, run history is a far better answer than status.
-
-Solution-aware cloud flows can record their runs in Dataverse, in the **FlowRun** (`flowrun`) table. Each row holds the start and end time, the duration, the status (**Success**, **Failed** or **Cancelled**), the trigger type, any error code and message, and the lookup to the flow it belongs to (`_workflowid_value`). That's enough to answer:
-
-- When did this flow last run?
-- Did it succeed?
-- Is it failing repeatedly, and with what error?
-
-Fetching the recent runs for one flow looks like this:
+Inspecting recent executions for a single flow:
 
 ```http
 GET /api/data/v9.2/flowruns?$select=flowrunid,status,starttime,endtime,duration,triggertype,errorcode,errormessage&$filter=_workflowid_value eq <workflow-guid>&$orderby=starttime desc&$top=20
 ```
 
-Or, to find every recent failure across the whole environment in one query:
+Scanning environment-wide failures within a defined window:
 
 ```http
 GET /api/data/v9.2/flowruns?$select=_workflowid_value,status,starttime,errorcode,errormessage&$filter=status eq 'Failed' and starttime ge 2026-10-21T00:00:00Z&$orderby=starttime desc
 ```
 
-A flow that ran successfully ten minutes ago is on, whatever its status column says. A flow that's "on" but hasn't run in a week, when it normally runs hourly, is a problem, whatever its status says.
+A flow that completed cleanly ten minutes ago is healthy regardless of what `workflow.statecode` claims. Conversely, an hourly flow reporting `statecode = 1` with zero executions in a week is a production incident regardless of its "On" badge. Display `statecode` as secondary context alongside last-run timestamp, last outcome, and recent failure counts—never as the sole health indicator.
 
-That's the next version of the dashboard: last run, last result and recent failures per flow, with `statecode` shown alongside rather than trusted on its own.
+### Operational constraints of the `FlowRun` table
 
-### Things to know about FlowRun before relying on it
+Before committing to `FlowRun` in a support SLA or customer monitoring pack, account for six documented platform constraints:
 
-Run history in Dataverse comes with a few conditions, all from Microsoft's documentation:
+- **Solution-aware scope only:** Unmanaged flows created outside a solution do not write records to `flowrun`.
+- **Configurable TTL (28 days default):** Retention is governed by the environment's `FlowRun` time-to-live policy and can be shortened or disabled completely. If ingestion is disabled, queries return an empty set without error.
+- **Owner read privilege requirement:** The flow's primary owner must hold Read privilege on the `FlowRun` table for runs to be recorded—a frequent silent failure when flows are owned by tightly locked-down service accounts or application users.
+- **Best-effort, non-transactional delivery:** Ingestion into Dataverse is not lossless under heavy load. The companion **FlowEvent** (`flowevent`) table flags certain ingestion gaps, but not all; the flow's native run-history pane remains the canonical audit log.
+- **API entitlement impact:** While platform writes to `flowrun` do not consume entitlement limits, *reading* it does. Poll on a controlled schedule with explicit `$select` projections and strict date filters rather than scanning the table.
+- **Infinite trigger-loop hazard:** Never register a cloud flow triggered by creation of `flowrun` rows—every execution generates another row, creating a self-amplifying loop.
 
-- **Solution flows only.** Flows outside a solution don't write their runs to Dataverse.
-- **Kept for 28 days by default.** Retention is set per environment (via the environment's `FlowRun` time-to-live setting) and can be shortened or turned off altogether. If ingestion is off, the table is simply empty.
-- **The flow owner needs read access to FlowRun.** If the primary owner can't read the table, their runs aren't stored — easy to miss when flows are owned by a locked-down service account or application user.
-- **It isn't lossless.** The feed into Dataverse isn't transactional, so a few runs can go missing under load. A separate **FlowEvent** (`flowevent`) table signals some known gaps, but not all of them. The run history in the flow's own details page is the complete record.
-- **Reading it counts against request limits**, even though writing it doesn't. Poll it on a sensible schedule with `$select` and a date filter rather than scanning the whole table.
-- **Don't trigger a flow on FlowRun.** Every flow run writes a row, so a flow triggered by new `flowrun` rows will loop forever.
+## Closing the gap for business-critical flows: explicit heartbeats
 
-So it's a much better signal than status, but not a perfect one. For anything business-critical, I combine it with an explicit **heartbeat** from the flow itself:
+Because `FlowRun` is best-effort rather than transactional, high-criticality automation warrants an explicit application-level telemetry pattern:
 
-1. Wrap the flow's main body in a `Scope` block, with a parallel failure branch (`Configure run after` set to *has failed* or *has timed out*) that logs the error and sends an alert.
-2. On scheduled flows, update a single "last succeeded" timestamp row (or log entry) at the end of a clean run, and alert if that timestamp goes stale past the expected cadence.
+1. **Structured error capture:** Wrap the flow's core logic in a `Scope` action paired with a parallel failure branch (`Configure run after` set to *has failed* or *has timed out*) that writes structured error context to a dedicated log table or telemetry sink and raises an operational alert.
+2. **Dead-man's-switch heartbeat:** For scheduled workflows, update a single `last_succeeded_on` watermark at the end of a clean run, and alert externally whenever that timestamp breaches the expected cadence threshold.
 
-That way you're alerted on silent stops *and* failures, without betting everything on a single platform status column.
+Combining `FlowRun` telemetry with an explicit failure branch and stale-heartbeat detection catches both noisy failures and silent stalls—without staking operational visibility on a single mutable status column.
 
-## Takeaways
+## Architectural takeaways
 
-- **Two screens disagreeing can be real.** The flows list and the flow details page don't always agree on whether a flow is on.
-- **Don't build monitoring on a single status field.** If that field is wrong, the monitoring is wrong in exactly the same way.
-- **Watch behaviour, not state.** "When did it last run successfully?" is a more useful question than "is it switched on?"
-- **Know your run history's limits** before you promise a customer it's complete.
-
-I'll update this if Microsoft's answer turns up anything more specific.
+- **Never rely on a single control-plane flag for operational health.** If the platform's stored state drifts, every dashboard built on it reports the same false signal.
+- **Monitor observed behaviour, not declared state.** Recency of clean execution and failure rate are far stronger health signals than `statecode`.
+- **Audit telemetry prerequisites before trusting absence of errors.** Verify solution membership, `FlowRun` retention, and flow-owner read permissions—otherwise an empty table looks indistinguishable from a quiet day.
+- **Add explicit heartbeats to critical scheduled automation** so silent stalls trigger alerts just as reliably as unhandled exceptions.
