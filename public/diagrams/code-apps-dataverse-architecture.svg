@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 396" width="980" height="396" role="img" aria-labelledby="codeapp-title">
+  <title id="codeapp-title">Power Apps Code App architecture on Dataverse</title>
+  <defs>
+    <marker id="c-arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="c-arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="c-arr-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+    </marker>
+  </defs>
+
+  <rect width="980" height="396" fill="#ffffff"/>
+
+  <!-- Column 1: Local SPA & CLI -->
+  <text x="28" y="30" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#0f766e" letter-spacing="0.7">1. LOCAL SPA &amp; PA CLI</text>
+
+  <rect x="28" y="44" width="242" height="156" rx="5" fill="#ecfdf5" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="42" y="68" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">React 19 + Vite App</text>
+  <text x="42" y="90" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">• One entity config drives lists,</text>
+  <text x="42" y="106" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">  record pages &amp; quick-create</text>
+  <text x="42" y="124" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">• Pipeline Kanban (dnd-kit),</text>
+  <text x="42" y="140" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">  Case Queue, cmdk &amp; Recharts</text>
+  <text x="42" y="158" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">• Hash routing (wouter) + Radix</text>
+  <text x="42" y="184" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="700" fill="#0f766e">npm run build → ./dist</text>
+
+  <rect x="28" y="218" width="242" height="142" rx="5" fill="#f8fafc" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="42" y="242" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">@microsoft/power-apps-cli</text>
+  <text x="42" y="264" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#334155">pa app add data-source</text>
+  <text x="42" y="282" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#334155">pa app add dataverse-api</text>
+  <text x="42" y="304" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">Generates typed models, services</text>
+  <text x="42" y="320" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">and .power/schemas per table</text>
+  <text x="42" y="344" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="700" fill="#0f766e">pa app push → preferred solution</text>
+
+  <!-- Arrows Col 1 -> Col 2 -->
+  <line x1="270" y1="122" x2="318" y2="122" stroke="#0f766e" stroke-width="2" marker-end="url(#c-arr-teal)"/>
+  <line x1="270" y1="289" x2="318" y2="289" stroke="#0f766e" stroke-width="2" marker-end="url(#c-arr-teal)"/>
+
+  <!-- Column 2: Power Apps Player & SDK -->
+  <text x="326" y="30" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#1d4ed8" letter-spacing="0.7">2. POWER APPS PLAYER</text>
+
+  <rect x="326" y="44" width="286" height="164" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="342" y="70" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" fill="#0f172a">Hosted App Iframe</text>
+  <text x="342" y="92" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Entra sign-in &amp; host session</text>
+  <text x="342" y="112" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Managed inside Power Platform</text>
+  <text x="342" y="132" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• No custom CORS or token wiring</text>
+  <text x="342" y="152" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">• Caveat: hidden a11y tree &amp; native</text>
+  <text x="342" y="168" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="12" fill="#334155">  &lt;select&gt; automation quirks</text>
+  <text x="342" y="192" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" font-weight="700" fill="#1d4ed8">@microsoft/power-apps ≥ 1.6</text>
+
+  <line x1="469" y1="208" x2="469" y2="232" stroke="#1d4ed8" stroke-width="2" marker-end="url(#c-arr-blue)"/>
+
+  <rect x="326" y="238" width="286" height="122" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="342" y="262" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">Generated Service Layer</text>
+  <text x="342" y="284" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">• create / get / getAll / update / delete</text>
+  <text x="342" y="302" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">• Returns { success, data, error, skipToken }</text>
+  <text x="342" y="320" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">• Sends odata.include-annotations=*</text>
+  <text x="342" y="344" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" fill="#475569">Never throws — always check .success</text>
+
+  <!-- Arrows Col 2 -> Col 3 -->
+  <line x1="612" y1="126" x2="660" y2="112" stroke="#1d4ed8" stroke-width="2" marker-end="url(#c-arr-blue)"/>
+  <line x1="612" y1="296" x2="660" y2="296" stroke="#ea580c" stroke-width="2" marker-end="url(#c-arr-orange)"/>
+
+  <!-- Column 3: OOB Dataverse -->
+  <text x="668" y="30" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#0f172a" letter-spacing="0.7">3. OOB DATAVERSE</text>
+
+  <rect x="668" y="44" width="284" height="156" rx="5" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="684" y="68" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#0f172a">Standard D365 Tables</text>
+  <text x="684" y="90" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">Account, Contact, Lead, Opportunity,</text>
+  <text x="684" y="106" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">Case (incident), Task, Currency</text>
+  <text x="684" y="128" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">• Polymorphic @odata.bind works</text>
+  <text x="684" y="146" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">• $expand, savedquery &amp; skipToken</text>
+  <text x="684" y="164" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#334155">• $apply groupby + base-currency sums</text>
+  <text x="684" y="186" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="700" fill="#1d4ed8">21/21 OOB CRUD &amp; query checks</text>
+
+  <rect x="668" y="218" width="284" height="142" rx="5" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="684" y="242" font-family="'Space Grotesk', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" fill="#9a3412">Dataverse Actions</text>
+  <text x="684" y="264" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#7c2d12">WhoAmI · QualifyLead</text>
+  <text x="684" y="282" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#7c2d12">WinOpportunity · CloseIncident</text>
+  <text x="684" y="304" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#7c2d12">Entity params use @odata.type +</text>
+  <text x="684" y="320" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#7c2d12">@odata.bind (opportunityclose /</text>
+  <text x="684" y="336" font-family="'IBM Plex Sans', 'DejaVu Sans', sans-serif" font-size="11.5" fill="#7c2d12">incidentresolution)</text>
+  <text x="684" y="352" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="700" fill="#9a3412">31/31 sales-to-service journey</text>
+</svg>

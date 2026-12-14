@@ -47,8 +47,8 @@ export default defineConfig({
   integrations: [
     expressiveCode({
       themes: ['github-light-default', 'github-dark-default'],
-      themeCssSelector: (theme) =>
-        theme.type === 'dark' ? '[data-theme="dark"]' : ':root:not([data-theme="dark"])',
+      useDarkModeMediaQuery: false,
+      themeCssSelector: (theme) => `[data-theme="${theme.type}"]`,
       styleOverrides: {
         borderRadius: '0.25rem',
         borderWidth: '1px',
