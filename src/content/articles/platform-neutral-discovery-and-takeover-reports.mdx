@@ -1,7 +1,8 @@
 ---
-title: "One estate model, three audiences: building takeover reports for devs, consultants and customers"
-description: "Why one giant technical dump never works when inheriting an undocumented Dynamics 365 org — and how splitting read-only discovery, app scoping, usage counts and verified AI summaries solves it for developers, functional consultants and customers."
+title: "One estate model, three audiences: GET-only discovery and citation-checked takeover reports for Dynamics 365"
+description: "Inheriting an undocumented Dynamics 365 org. A read-only discovery pass, the rootcomponentbehavior trap behind a 15-of-98 component count, app scoping through standard tables, usage counts without customer data, and a hard gate on model-written prose."
 pubDate: 2026-12-03
+updatedDate: 2026-12-21
 category: Architecture
 tags: [dynamics-365, dataverse, sharepoint, documentation, tooling, dotnet, architecture, ai-agents]
 featured: true
@@ -12,81 +13,114 @@ draft: false
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-When you inherit an undocumented Dynamics 365 system — built up over years by different partners, contractors, and well-meaning admins — handing everyone one giant technical dump never actually helps.
+```text
+solution components expected: 98
+solution components found:    15
+```
 
-Anyone who has worked on a real Dynamics 365 handover sees the mismatch straight away. Three groups need three completely different answers from the exact same org:
+That was my discovery tool's first run against a live dev org. Every unit test had passed. The cause is one column on `solutioncomponents`, and I'll get to it below. First, why the tool exists.
 
-- **Developers** want exact logical names, unmanaged solution layers, plug-in execution order, decompiled custom code, and CSV appendices they can search.
-- **Functional consultants** want business processes in plain English, which tables actually have live data in them, where the risks and gaps sit, and what questions to take into the first customer workshop.
-- **The customer's own team** want a clear guide to what their system actually does for them — without wading through schema prefixes, GUIDs, error codes, or an internal risk list.
+When you inherit a Dynamics 365 system built up over years by different partners, contractors and well-meaning admins, one giant technical dump helps nobody. Three groups want three different answers from the same org:
 
-An earlier [standalone Dataverse documentation tool](/articles/documenting-a-d365-environment) proved the basics: read-only extraction, strict custom-vs-Microsoft filtering, and keeping facts separate from AI summaries. Inside [Atlas](/builds/atlas), I rebuilt that into a **platform-neutral discovery and reporting pipeline** (`atlas discover` and `atlas report`), tested it against a second platform (**SharePoint**), and learned a lot about where real orgs trip up clean assumptions.
+| Audience | Wants |
+|---|---|
+| **Developers** | Exact logical names, unmanaged layers, plug-in execution order, decompiled custom code, searchable CSV appendices |
+| **Functional consultants** | Business processes in plain English, which tables have live data, risks and gaps, questions for the first workshop |
+| **The customer's team** | What their system does for them, without schema prefixes, GUIDs, error codes or an internal risk list |
+
+An earlier [standalone Dataverse documentation tool](/articles/documenting-a-d365-environment) proved the basics: read-only extraction, strict custom-vs-Microsoft filtering, and keeping facts apart from model-written summaries. I rebuilt that as a platform-neutral discovery and reporting pipeline inside my CLI, then tested the "platform-neutral" claim against a second platform, SharePoint.
 
 <Excalidraw
   src="/diagrams/atlas-takeover-pipeline.svg"
   fig="DIAG-01"
   alt="High-level takeover pipeline showing read-only discovery feeding a shared estate model, app scoping, and separate Dev, Functional Consultant and Customer reports"
-  caption="Read-only discovery captures facts once; scoping and reporting slice those facts for three different audiences without mixing AI prose into the deterministic core."
+  caption="Read-only discovery captures facts once; scoping and reporting slice those facts for three different audiences without mixing model-written prose into the deterministic core."
 />
 
-## Split discovery from reporting
+## Discovery and reporting are separate commands
 
-Splitting **reading the org** from **generating documents** into two commands makes iterating on reports fast and safe:
+Reading the org and writing documents are two steps, so I can iterate on reports without touching the org again:
 
 ```bash
+# Sketch: the shape of my CLI's commands
+
 # 1. Read the environment once into a local snapshot (GET-only)
-atlas discover my-org --all
+cli discover <env> --all
 
-# 2. Slice down to one model-driven app offline without hitting the org again
-atlas discover my-org --run latest --app example_workorders
+# 2. Slice to one model-driven app offline, from the latest snapshot
+cli discover <env> --run latest --app example_workorders
 
-# 3. Render separate packs for each audience as often as needed
-atlas report my-org --for dev
-atlas report my-org --for fc --scope example_workorders
-atlas report my-org --for customer --scope example_workorders --check
+# 3. Render a pack per audience, as often as needed
+cli report <env> --for dev
+cli report <env> --for fc --scope example_workorders
+cli report <env> --for customer --scope example_workorders --check
 ```
 
-Two hard rules sit underneath every discovery provider:
+Two rules sit under every discovery provider:
 
-1. **Strictly `GET`-only at the HTTP layer.** Every discovery call goes through a read-only HTTP delegating handler that refuses `POST`, `PATCH`, `PUT`, `MERGE`, or `DELETE` before anything leaves the machine — safe to run against production environments where writes are blocked.
-2. **Structure and counts only, never customer records.** Discovery records table and list counts, never personal data or record contents. If the credential lacks permission to read an area, it logs it explicitly in an `unread` list with the reason instead of silently skipping or guessing.
+1. **GET-only at the HTTP layer.** Every call goes through a delegating handler that refuses `POST`, `PATCH`, `PUT`, `MERGE` and `DELETE` before anything leaves the machine. That's what makes it safe to point at production.
+2. **Structure and counts, never records.** Discovery stores table and list counts, never personal data or record contents. If the credential can't read an area, it goes into an `unread` list with the reason. No silent skips, no guessing.
 
-Raw HTTP responses are also cached locally so `--from <run>` can re-parse a snapshot offline when a filter rule improves, without hitting the live org again.
+Raw HTTP responses are cached locally, so `--from <run>` can re-parse an old snapshot offline when a filter rule improves.
 
-## Real Dataverse quirks that unit tests hide
+## Dataverse traps the fixtures hid
 
-Clean test fixtures hide the messiest parts of Dataverse. Running discovery against a live dev org caught four real-world traps straight away:
+### 15 of 98: `rootcomponentbehavior`
 
-- **Whole-table solution entries hide their subcomponents.** Adding a table to a solution "with all components" (`rootcomponentbehavior = 0`) leaves only **one row** in `solutioncomponents` for the table itself — none of its columns, keys, forms, or views. On an early live test, discovery only found 15 of 98 expected components until we detected whole-table rows and walked their custom subcomponents directly (filtering out virtual companions like currency `*_base` columns). Conversely, shell references (`rootcomponentbehavior = 2`) don't own the table and shouldn't drag standard tables into custom ownership.
-- **Workflow definitions aren't uniform JSON.** Cloud flows and Business Process Flows share the same `workflow` table, and legacy definitions have quirks that crash strict parsers unless filtered carefully.
-- **Merged third-party libraries flood plug-in code inspection.** Decompiling a customer plug-in assembly with IL-merged dependencies dumps hundreds of third-party classes into the output unless known library namespaces are filtered out and anything looking like a secret is redacted.
-- **Raw choice integers aren't readable.** Business rules and process conditions make far more sense once option numbers and schema names are resolved back to display labels at render time.
+When a table is added to a solution "with all components", `solutioncomponents` holds **one row** for the table with `rootcomponentbehavior = 0`. There are no rows for its columns, keys, forms or views. Walk only the component rows and they're invisible.
 
-## Showing what's actually used (without pulling customer data)
+The values, from the [SolutionComponent reference](https://learn.microsoft.com/power-apps/developer/data-platform/reference/entities/solutioncomponent):
 
-Knowing what *exists* in an older org is only half the takeover story. Plenty of mature Dynamics environments are full of dead weight: empty custom tables from an abandoned phase, custom columns nobody fills in, views not linked to any app, and flows that haven't run in months.
+| Value | Label | What discovery does |
+|---|---|---|
+| `0` | Include Subcomponents | Detect the whole-table row and walk the table's custom subcomponents directly |
+| `1` | Do not include subcomponents | Only the listed rows are in the solution |
+| `2` | Include As Shell Only | The solution doesn't own the table; don't drag a standard table into custom ownership |
 
-Adding lightweight, non-PII usage signals — table row counts, rough recent activity, whether custom columns are populated, and recent `flowrun` history — without ever reading actual field values turned out to be hugely helpful for consultants. It separates live features that need supporting from clutter that should be retired — and keeping that section in the Dev and Functional Consultant packs (not the Customer guide) lets the consultant decide what's worth raising in a workshop.
+When walking subcomponents, filter out virtual companions such as the currency `*_base` columns. With that in place the count matched.
 
-## Scoping down to a single app
+### The rest
 
-You rarely inherit an entire tenant cleanly in one go. More often the question is practical: *"What are we actually taking on if we look after this one app?"*
+- **Workflow definitions aren't uniform JSON.** Cloud flows and business process flows share the `workflow` table, and legacy definitions have quirks that crash a strict parser unless filtered first.
+- **IL-merged libraries flood code inspection.** Decompiling a plug-in assembly with merged dependencies dumps hundreds of third-party classes into the output. I filter known library namespaces and redact anything that looks like a secret.
+- **Raw choice integers are unreadable.** Business rules and process conditions only make sense once option values and schema names are resolved to display labels at render time.
 
-Walking references out from a single app or solution to its tables, forms, views, scripts, plug-ins, flows, and security roles keeps takeover packs focused. The tricky part is **standard tables** like Account or Contact:
+## Usage without customer data
 
-- Stop dead at a standard table, and you miss all the custom columns, form scripts, and plug-in steps added to it.
-- Pull the whole standard table in, and suddenly half of Dataverse lands in your report.
+Knowing what *exists* is half a takeover. Mature orgs carry dead weight: empty custom tables from an abandoned phase, columns nobody fills in, views no app uses, flows that haven't run in months.
 
-Walking *through* standard tables to pick up only the customer's extensions — while listing Microsoft base tables, ISV packages, and cross-app overlaps clearly in a boundary section — gives both devs and consultants an honest view of what's self-contained and what's shared.
+Discovery collects usage signals without reading field values:
 
-## Keeping AI out of the core CLI (and verifying every summary)
+- table row counts
+- rough recent activity
+- whether custom columns are populated
+- recent `flowrun` history
 
-Calling an LLM directly inside the core CLI makes it slower, harder to test, and too easy for hallucinated claims to slip into a customer document. Keeping the CLI **100% deterministic** and verifying narrative separately works much better:
+That separates live features that need supporting from clutter to retire. It goes in the Dev and Functional Consultant packs only, not the Customer guide, so the consultant decides what's worth raising in a workshop.
 
-- **Developer pack:** Zero AI-written prose — just repeatable facts, cross-referenced tables, code inventories, and CSVs.
-- **Functional Consultant and Customer packs:** Every factual section is generated deterministically alongside bounded narrative slots tied to explicit evidence IDs and a **SHA-256 fingerprint** of the underlying facts:
+## Scoping to one app
 
-```json
+The real question is usually narrower than the tenant: *what are we taking on if we look after this one app?*
+
+Scoping walks out from an app or solution to its tables, forms, views, scripts, plug-ins, flows and security roles. The hard part is standard tables like Account or Contact:
+
+| Approach | Result |
+|---|---|
+| Stop at a standard table | Miss the custom columns, form scripts and plug-in steps added to it |
+| Pull the whole table in | Half of Dataverse lands in the report |
+| Walk *through* it, keeping only customer extensions | What I do |
+
+Microsoft base tables, ISV packages and cross-app overlaps are listed in a boundary section, so both devs and consultants see what's self-contained and what's shared.
+
+## Keeping the model out of the core
+
+Calling a model inside the CLI makes it slower, harder to test, and lets an invented claim slip into a customer document. So the CLI is fully deterministic and narrative is filled and verified separately.
+
+- **Developer pack:** no model-written prose. Facts, cross-referenced tables, code inventories, CSVs.
+- **Functional Consultant and Customer packs:** factual sections are generated deterministically, next to bounded narrative slots. Each slot lists the fact IDs it may use and a SHA-256 fingerprint of those facts.
+
+```jsonc
+// Sketch of a filled slot
 {
   "slotId": "process:work-orders",
   "evidence": [
@@ -99,49 +133,65 @@ Calling an LLM directly inside the core CLI makes it slower, harder to test, and
 }
 ```
 
-A separate pass fills empty slots strictly from their cited facts using `[[fact-id]]` markers, and `atlas report --check` acts as a hard gate (exit code `1` on any failure):
+The model fills empty slots only from their cited facts, using `[[fact-id]]` markers. Then `report --check` is a hard gate that exits `1` if any of these is true:
 
-- Fails if any slot is **empty**.
-- Fails if a paragraph **cites nothing**.
-- Fails if a citation references a **fact outside that slot's evidence list**.
-- Fails if a slot is **stale** because the underlying facts changed on a newer discovery run.
+| Check | Fails when |
+|---|---|
+| Empty | A slot has no text |
+| Uncited | A paragraph cites nothing |
+| Out of scope | A citation points at a fact outside the slot's evidence list |
+| Stale | The fingerprint no longer matches, because the facts changed in a newer run |
 
-Because filled slots live outside timestamped run folders, re-running discovery a month later keeps unchanged narrative intact and flags only the sections where the org actually changed. In the Functional Consultant pack, citations render as numbered footnotes (including native Open XML footnotes in `.docx` Word output); in the Customer pack, `--check` validates them first and then strips the markers for clean, jargon-free reading.
+Filled slots live outside the timestamped run folders. Re-run discovery a month later and unchanged narrative stays; only sections where the org changed are flagged. In the Functional Consultant pack, citations render as numbered footnotes, including native Open XML footnotes in `.docx`. In the Customer pack, `--check` validates them and then strips the markers.
 
-## Testing whether the core was really platform-neutral
+## Was the core really platform-neutral?
 
-It's easy to call a design "platform-neutral" when it only talks to Dataverse. To test it honestly, I built a read-only **SharePoint** provider against documented Microsoft Graph and SharePoint REST fixtures — covering lists, document libraries, lookups, calculated columns, content types, views, site pages, web parts, SPFx apps, and site groups:
+It's easy to call a design platform-neutral when it only talks to Dataverse. To test it, I built a read-only SharePoint provider against documented Microsoft Graph and SharePoint REST fixtures: lists, libraries, lookups, calculated columns, content types, views, site pages, web parts, SPFx apps and site groups.
 
-- Uses Entra **`Sites.Selected`** (read-only on one specific site) — the SharePoint equivalent of a least-privilege Dataverse app user.
-- Logs permission limits cleanly in `unread` (app-only site role enumeration needs full control, so it never escalates or guesses).
-- Groups built-in lists (`Site Pages`, `Documents`) as platform items while keeping custom columns added to `Documents` classified as customer work.
+- Auth is Entra **`Sites.Selected`**, read-only on one site: the SharePoint equivalent of a least-privilege Dataverse app user.
+- Permission limits go to `unread`. App-only enumeration of site roles needs full control, so it records that and never escalates.
+- Built-in lists (`Site Pages`, `Documents`) are grouped as platform items, but custom columns added to `Documents` count as customer work.
 
-How much of the core had to change? **One property:**
+How much of the core changed? One property:
 
 ```csharp
+// Sketch
 public interface IPlatformProvider
 {
     string Id { get; }
-    bool Delivers => true; // Discovery-only providers override to false
+    bool Delivers => true;          // discovery-only providers override to false
     IDiscoverer? Discover => null;
 }
 ```
 
-SharePoint sets `Delivers => false`, the delivery engine refuses it as a deploy target, architecture tests confirm zero SharePoint types leak into core, and slicing plus all three report audiences worked on SharePoint fixtures unchanged. That branch is currently **parked** until tested against a live SharePoint site — fixtures prove the seams, not live runtime quirks.
+SharePoint sets `Delivers => false`, the delivery engine refuses it as a deploy target, and architecture tests confirm no SharePoint types leak into the core. Slicing and all three report audiences worked on the SharePoint fixtures unchanged. That branch is parked until it runs against a live site: fixtures prove the seams, not the runtime quirks.
 
-### Knowing when *not* to build a provider: checking Sage APIs
+### When not to build a provider
 
-Alongside SharePoint, I reviewed the published **Sage 200** and **Sage Intacct** APIs to see whether ERP discovery belonged in the same pipeline:
+I also read the published APIs of two ERP products, one on-premises and one cloud, to see whether ERP discovery belonged in the same pipeline:
 
-| Estate area | Sage 200 REST API | Sage Intacct API |
+| Estate area | On-premises ERP REST API | Cloud ERP API |
 |---|---|---|
-| Screens & UI | Not exposed | Not exposed |
-| Objects & fields | Fixed endpoints; custom field metadata sits behind UK SDK docs | Exposed via `model` and `inspect` services (including custom objects & dimensions) |
-| Automation & code | Not exposed via API | Webhooks/triggers documented; smart rules not clearly readable |
-| Security & roles | Not exposed | Not exposed |
+| Screens and UI | Not exposed | Not exposed |
+| Objects and fields | Fixed endpoints; custom field metadata only in a regional SDK's docs | Exposed through metadata services, including custom objects and dimensions |
+| Automation and code | Not exposed | Webhooks/triggers documented; rules not clearly readable |
+| Security and roles | Not exposed | Not exposed |
 
-The call was easy: **don't build a Sage 200 discoverer.** When an API barely exposes schemas, extensions, automation, or roles, building a discoverer just produces a misleadingly empty report.
+Decision: no discoverer for the on-premises one. When an API barely exposes schema, extensions, automation or roles, a discoverer just produces a misleadingly empty report.
 
 ## Where it stands
 
-Dataverse discovery, app scoping, usage counts, and all three report audiences are tested against a live dev environment alongside an offline test suite covering provider boundaries and `--check` gates. Validating the Customer pack with non-technical readers on a real inherited org, testing SharePoint against a live site, and wiring up CI/CD templates are the next steps.
+| Area | State |
+|---|---|
+| Dataverse discovery, app scoping, usage counts, three audiences | Tested against a live dev environment, plus an offline suite for provider boundaries and `--check` gates |
+| SharePoint provider | Fixture-tested, parked until a live site |
+| Customer pack with non-technical readers on a real inherited org | Next |
+| CI/CD templates | Next |
+
+## If you're building something like this
+
+1. Enforce read-only in the HTTP handler, not in each call site.
+2. Check `rootcomponentbehavior` before trusting `solutioncomponents` counts. A `0` row means walk the table yourself.
+3. Record what you couldn't read, with the reason, instead of leaving a gap.
+4. Walk *through* standard tables for scoping; list the boundary explicitly.
+5. Give every model-written paragraph an evidence list and a fingerprint, and fail the build on empty, uncited, out-of-scope or stale text.

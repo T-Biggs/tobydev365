@@ -1,8 +1,8 @@
 ---
-title: "Documenting an inherited Dynamics 365 environment automatically"
-description: "Building a read-only tool to pull customisations out of an undocumented Dataverse org — why telling custom work apart from Microsoft's platform is the hardest part, Web API quirks, active layer checks, and keeping facts separate from AI summaries."
+title: "Documenting an inherited Dataverse org from the Web API: the hard part is deciding what's custom"
+description: "A read-only, GET-only extractor that turns an undocumented Dynamics 365 org into a data dictionary and technical reference. Why IsCustomEntity, ismanaged and publisher prefixes all lie, the Web API edges you hit reading a whole org, layer verdicts, and keeping generated prose away from the facts."
 pubDate: 2026-09-18
-updatedDate: 2026-12-03
+updatedDate: 2026-12-21
 category: Deep Dive
 tags: [dynamics-365, dataverse, documentation, tooling, web-api, dotnet]
 featured: false
@@ -11,72 +11,77 @@ relatedBuild: atlas
 draft: false
 ---
 
-Most Dynamics 365 environments you inherit have little or no useful documentation. They've been built up over years by different partners, consultants, and in-house admins, so the only reliable description of how things actually work is the environment itself. Clicking through the maker portal to map everything out takes days — and the spreadsheet is out of date the moment someone deploys a fix.
-
-To cut out that manual groundwork on support takeovers and discovery phases, I built a read-only metadata tool. Point it at a Dataverse org and it generates three outputs:
-
-- A **searchable HTML overview** with an entity relationship diagram.
-- A **Word data dictionary** listing custom tables, columns, relationships, forms, and views.
-- A **Word technical reference** covering automation, plug-ins, custom APIs, security roles, apps, and web resources.
-
-On its very first real run it surfaced an unnoticed bug and an operational risk sitting in existing plug-in code — which proved automated discovery is just as useful for risk-spotting as it is for handover docs.
-
-## Two starting rules
-
-Two simple ground rules shaped the whole design:
-
-- **Strictly read-only.** The tool only sends `GET` requests to the Dataverse Web API, with no create, update, or delete paths anywhere in the code. That makes it safe to run against unfamiliar client environments, including production, under a read-only application user.
-- **Metadata only, stored locally.** Extracted files — including decompiled custom plug-ins — stay in a git-ignored per-environment folder. It never pulls customer business records, and includes a sanitisation pass before anything is shared.
-
-## The hard part: what actually counts as "custom"?
-
-A Dynamics 365 org is mostly Microsoft. Even a modest system carries thousands of first-party tables, columns, forms, and processes, while the bespoke work your team actually needs to understand and support is a much smaller slice.
-
-Separating the two accurately turned out to be the hardest part of the whole build. Nearly every obvious shortcut breaks on a real org:
-
-1. **System solutions pull in everything.** Reading solution components without excluding the `Active`, `Default`, and `Basic` solutions pulls in the entire Microsoft platform.
-2. **`IsCustomEntity` doesn't mean "yours".** Plenty of Microsoft's own first-party Dynamics tables (`msdyn_*`) come back with `IsCustomEntity = true`. A table only counts if it's custom *and* either unmanaged or carries a custom publisher prefix, or if it holds custom components of its own (like custom columns, scripts, or plug-in steps).
-3. **Publisher names alone aren't reliable.** Third-party solutions occasionally publish under Microsoft-looking prefixes (`msdyn`, `adx`), and older add-ons carry legacy prefixes of their own. Filtering has to check both publisher identity and a prefix blocklist (`msdyn`, `msdynce`, `msdynmkt`, `mspp`, `adx`, etc.).
-4. **Managed vs unmanaged isn't a clean split.** Your own solutions are managed in test and production, while some Microsoft components appear unmanaged. On its own, `ismanaged` is unreliable and should only ever be one signal among several.
-5. **System plumbing inflates counts.** Virtual companion columns (anything with `AttributeOf` set) and automatic system relationships (`lk_*`, `owner_*`) make simple custom tables look far more complex than they really are unless filtered out.
-6. **Prefix casing is inconsistent.** Publisher prefixes can be stored in mixed case while logical names are always lowercase — normalise casing before comparing.
-7. **Every org has an exception.** No hardcoded rule list survives every environment, so you still need a small per-org override file to exclude a specific ISV, pull back in something filtered out by mistake, and catch loose unmanaged work created outside any solution.
-
-Before trusting a fresh run on a new client org, always do a quick sanity check against the maker portal: do the table and solution counts match, and did any request fail silently in the run manifest?
-
-## Dataverse Web API quirks along the way
-
-Reading an entire environment through the Web API surfaces a handful of quirks you rarely meet during normal form or plug-in work:
-
-- **Fetch heavy columns in a second pass.** Pulling form XML, FetchXML, workflow definitions, or plug-in assemblies inside bulk list queries is slow and fragile. List the rows first, then fetch heavy payloads separately.
-- **Metadata endpoints have sharp edges.** Relationship queries need derived-type casts, security role privileges come from a dedicated Web API function rather than a plain entity set, and solution layer queries fail unless you filter tightly by component ID and type:
-
-```http
-GET /api/data/v9.2/msdyn_componentlayers?$filter=msdyn_componentid eq <component-guid> and msdyn_solutioncomponentname eq 'Workflow'&$orderby=msdyn_order asc
+```text
+IsCustomEntity = true   →   msdyn_* (Microsoft first-party tables)
+ismanaged      = true   →   your own solutions, once they reach test and prod
+ismanaged      = false  →   some Microsoft components
 ```
 
-- **Not every GUID is an OData lookup.** Some system tables store plain GUID columns rather than `_<field>_value` lookup properties, returning `400` errors if you assume standard OData naming.
-- **Keep annotations minimal.** Asking for `odata.include-annotations="*"` bloats payloads heavily; ask only for formatted values and lookup target names.
-- **Plan for throttling and partial failures.** Handle `429` responses using `Retry-After` (with capped backoff on `5xx`), and log per-item failures in the run manifest instead of aborting the entire extract.
+That's the problem in three lines. I wanted a tool that points at an inherited Dataverse org and writes down what's actually been built in it. Every obvious flag for "is this ours?" turns out to be wrong somewhere.
 
-## Checking unmanaged active layers
+Inherited orgs are usually built up over years by different partners, consultants and in-house admins. The only reliable description is the org itself. Clicking through the maker portal takes days, and the spreadsheet is stale after the next deploy. So I built a read-only extractor that produces:
 
-One of the most useful additions came straight from a common release-day question: *"why are there active unmanaged layers sitting on top of our managed solution in test or prod?"*
+- a searchable HTML overview with an entity relationship diagram
+- a Word data dictionary: custom tables, columns, relationships, forms, views
+- a Word technical reference: automation, plug-ins, Custom APIs, security roles, apps, web resources
 
-Comparing the active unmanaged layer against the managed base turns raw layer data into a clear verdict instead of guesswork:
+On its first real run it found a bug and an operational risk in existing plug-in code that nobody had noticed. Discovery turned out to be as useful for spotting risk as for handover.
+
+## Two rules
+
+- **GET only.** The tool sends nothing but `GET` requests to the Web API. There are no create, update or delete paths in the code. That makes it safe to run against an unfamiliar org, production included, under a read-only application user.
+- **Metadata only, kept local.** Extracted files, decompiled custom plug-ins included, go into a git-ignored folder per environment. It never reads business records, and there's a sanitisation pass before anything is shared.
+
+## What counts as custom
+
+A D365 org is mostly Microsoft. Even a small system carries thousands of first-party tables, columns, forms and processes. The bespoke part is a small slice. Separating the two was the hardest part of the build, and nearly every shortcut broke on a real org:
+
+| Shortcut | Why it fails | What I do instead |
+|---|---|---|
+| Read all solution components | The `Active`, `Default` and `Basic` solutions contain the whole platform | Exclude them |
+| `IsCustomEntity = true` | Plenty of Microsoft's own `msdyn_*` tables return true | Custom **and** (unmanaged **or** custom publisher prefix), **or** the table holds custom components of its own (columns, scripts, plug-in steps) |
+| Trust the publisher | Third-party solutions sometimes publish under Microsoft-looking prefixes (`msdyn`, `adx`); old add-ons carry legacy prefixes | Check publisher identity **and** a prefix blocklist (`msdyn`, `msdynce`, `msdynmkt`, `mspp`, `adx`, …) |
+| `ismanaged` | Your solutions are managed in test/prod; some Microsoft components are unmanaged | One signal among several, never alone |
+| Count everything on a custom table | Virtual companion columns (`AttributeOf` set) and system relationships (`lk_*`, `owner_*`) inflate it | Filter them out |
+| Compare prefixes as stored | Publisher prefixes can be mixed case; logical names are always lowercase | Normalise casing first |
+| One rule set for every org | Every org has an exception | A small per-org override file: exclude an ISV, pull back a false negative, catch loose unmanaged work outside any solution |
+
+Before I trust a first run on a new org, I check two things against the maker portal: do the table and solution counts match, and did any request fail quietly in the run manifest.
+
+## Web API edges
+
+Reading a whole org through the Web API hits things you rarely meet in form or plug-in work:
+
+- **Heavy columns in a second pass.** Pulling form XML, FetchXML, workflow definitions or plug-in assembly content inside list queries is slow and fragile. List the rows, then fetch the payloads one by one.
+- **Metadata endpoints have sharp edges.** Relationship queries need derived-type casts. Security role privileges come from a dedicated Web API function, not a plain entity set. Solution layer queries fail unless you filter tightly by component id and type:
+
+```http
+GET /api/data/v9.2/msdyn_componentlayers
+    ?$filter=msdyn_componentid eq <component-guid>
+         and msdyn_solutioncomponentname eq 'Workflow'
+    &$orderby=msdyn_order asc
+```
+
+- **Not every GUID is a lookup.** Some system tables store plain GUID columns, not `_<field>_value` lookup properties. Assume OData lookup naming and you get a `400`.
+- **Keep annotations narrow.** `odata.include-annotations="*"` bloats every payload. Ask for formatted values and lookup target names only.
+- **Throttling and partial failure.** Honour `Retry-After` on `429`, use capped backoff on `5xx`, and log per-item failures to the run manifest instead of aborting the extract.
+
+## Active unmanaged layers
+
+This came from a common release-day question: why is there an active unmanaged layer on top of our managed solution in test or prod? Diffing the unmanaged layer against the managed base turns raw layer data into a verdict:
 
 | What changed in the unmanaged layer | Verdict | What to do |
 |---|---|---|
-| Only a workflow's on/off status | **Expected** | Normal activation after import — leave as is |
-| Unmanaged layer is the only layer | **Created directly** | Built straight in this env — bring into ALM or clean up |
-| Form, view, FetchXML, or site map XML | **Environment drift** | Merge changes back into dev, then remove the active layer |
-| Other property change over managed base | **Unmanaged override** | Review before the next managed upgrade clashes with it |
+| Only a workflow's on/off state | **Expected** | Normal activation after import. Leave it. |
+| Unmanaged is the only layer | **Created directly** | Built in this environment. Bring it into ALM or clean it up. |
+| Form, view, FetchXML or site map XML | **Environment drift** | Merge back into dev, then remove the active layer. |
+| Any other property over the managed base | **Unmanaged override** | Review it before the next managed upgrade clashes with it. |
 
-## Keeping facts and AI summaries separate
+## Facts first, prose second
 
-Mixing AI summaries directly into an extractor makes output unpredictable and lets invented details slip past unnoticed. Splitting the pipeline into two completely separate steps keeps the documentation trustworthy:
+If the extractor generates plain-English summaries inline, the output stops being predictable and invented details slip through. So it's two separate steps.
 
-1. **Facts first, deterministically.** The tool renders all structural documentation — tables, columns, relationships, plug-in steps, security privileges — purely from extracted metadata, leaving a clear placeholder wherever a plain-English summary would help:
+**1. Facts, deterministically.** Everything structural (tables, columns, relationships, plug-in steps, privileges) is rendered straight from extracted metadata. Where a summary would help, the renderer leaves a placeholder:
 
 ```markdown
 ## `example_ValidateOrder` (PreOperation · Update · Synchronous)
@@ -87,22 +92,25 @@ Mixing AI summaries directly into an extractor makes output unpredictable and le
 <!-- NARRATIVE:plugin:example_ValidateOrder -->
 ```
 
-2. **Optional plain-English narrative second.** A separate pass fills only empty placeholders using the exact underlying evidence (generated table, workflow JSON, or decompiled plug-in source) with strict instructions: one to three factual sentences, exact logical names, no guessing. If the model can't answer cleanly, the placeholder stays blank.
+**2. Narrative, optionally.** A separate pass fills only empty placeholders, and only from the evidence behind them: the generated table, the workflow JSON or the decompiled plug-in source. The instructions are strict: one to three factual sentences, exact logical names, no guessing. If the model can't answer cleanly, the placeholder stays empty.
 
-Existing filled-in summaries are preserved on future extracts, so re-running discovery doesn't overwrite verified text and diffs stay clean.
+Filled placeholders survive the next extract. Re-running discovery doesn't overwrite text someone has verified, and the diff stays clean.
 
-## Moving from Python to .NET
+## Python to .NET
 
-The first version was roughly 4,300 lines of Python to prove the workflow quickly. When I rebuilt it in C# so it lived cleanly alongside my `.NET` tooling, I validated the port against identical test snapshots — all **19 generated documents came out byte-for-byte identical**.
+The first version was about 4,300 lines of Python, written to prove the workflow. I rebuilt it in C# to sit next to the rest of my .NET tooling, and validated the port against the same test snapshots: all **19 generated documents came out byte-for-byte identical**.
 
-Running strict Open XML (`.docx`) schema validation on the `.NET` output also caught subtle formatting errors the Python version had been getting away with (paragraph spacing before indentation, missing table grids, out-of-order borders) that Word had been quietly repairing on open.
+Running strict Open XML schema validation on the .NET output then caught things the Python version had been getting away with, because Word repairs them quietly on open:
 
-## Key takeaways
+- paragraph spacing written before indentation (wrong element order)
+- tables with no grid
+- borders out of order
 
-- **Lock down custom-vs-Microsoft filtering first.** Everything downstream is only as reliable as your scope rules.
-- **Make the output deterministic.** Once two runs on an unchanged org produce identical files, diffs become genuinely useful for tracking drift.
-- **Keep facts and AI prose apart from day one.** Every plain-English claim stays grounded in what's actually in the environment.
+## If you're building one
 
----
+1. **Settle custom-vs-Microsoft scope before anything else.** Everything downstream is only as good as those rules, and you will need a per-org override file.
+2. **Check counts against the maker portal on every new org,** and read the run manifest for quiet failures.
+3. **Make two runs on an unchanged org produce identical files.** Then the diff is a drift report.
+4. **Keep generated prose in placeholders, fed only by the evidence for that item.** Empty is better than invented.
 
-**Update (December 2026):** These ideas have since been folded into [Atlas](/builds/atlas), adding app-scoped discovery, usage counts without reading customer data, and separate Developer, Functional Consultant, and Customer reports. See [One estate model, three audiences: building takeover reports for devs, consultants and customers](/articles/platform-neutral-discovery-and-takeover-reports).
+I've since extended the same approach with app-scoped discovery, usage counts that don't read customer data, and separate reports for developers, functional consultants and customers: [One estate model, three audiences: building takeover reports for devs, consultants and customers](/articles/platform-neutral-discovery-and-takeover-reports).

@@ -1,7 +1,8 @@
 ---
-title: "Doing Microsoft Dynamics 365 development on a Mac"
-description: "What works smoothly on macOS for Dynamics 365 and .NET work, where Microsoft's tooling still assumes Windows, and how to stay safe switching between customer environments from one terminal."
+title: "Dynamics 365 development on a Mac: what runs natively, and the four places Windows still wins"
+description: "What works on macOS for Dataverse and .NET work, the four real gaps (plug-in step registration, net462 merged DLLs, pac TTY crashes, OS-specific file locks) and how I work around each, plus how I keep several customer orgs apart in one terminal."
 pubDate: 2026-09-04
+updatedDate: 2026-12-21
 category: Field Note
 tags: [dynamics-365, dotnet, macos, tooling, dataverse]
 featured: false
@@ -10,36 +11,50 @@ relatedBuild: atlas
 draft: false
 ---
 
-For a long time, the standard advice for Dynamics 365 work was simple: buy a Windows laptop, install Visual Studio, download XrmToolBox and the Plug-in Registration Tool, and don't fight the ecosystem.
+```text
+pac tool prt                  → Windows only
+pac plugin push               → updates an assembly; can't register new steps
+net462 + merged DLL           → needs Mono to build
+pac in a script, no TTY       → crashes on some versions
+```
 
-Most of my week now runs on a Mac — with a Windows machine kept around strictly for the handful of vendor tools that refuse to run anywhere else. Going macOS-first has an unexpected upside too: every Windows-only desktop tool you replace with a CLI or Git file is also one less thing blocking your Linux CI/CD pipeline.
+That's most of the friction of doing Dynamics 365 work on macOS. The old advice was to buy a Windows laptop, install Visual Studio, XrmToolBox and the Plug-in Registration Tool, and not fight it. Most of my week now runs on a Mac, with a Windows machine kept for the few vendor tools that won't run anywhere else.
 
-Here is what works cleanly on macOS, where Microsoft's tools still assume Windows, and how I keep multiple customer environments separated safely.
+There's a side effect I didn't expect. Every Windows-only desktop tool I replace with a CLI or a file in Git is also one less thing blocking a Linux CI pipeline.
 
-## What works natively on macOS
+## What runs natively
 
-More of the modern Dynamics 365 stack is cross-platform than most teams realise:
+| Area | On macOS |
+|---|---|
+| .NET 10 / C# | CLI tools, Azure Functions, early-bound models and unit tests with the .NET SDK and VS Code |
+| Front end | Node, npm, TypeScript with `@types/xrm`, Vite/esbuild form bundles, PCF controls, headless `jsdom` tests, all fast on Apple Silicon |
+| `pac` | Installs as a .NET global tool: auth profiles, solution export/unpack, Power Pages download/upload, `pac plugin push` |
+| Diagnostics | A Chrome Manifest V3 side-panel extension I built covers form debugging, FetchXML/Web API queries, record inspection and metadata lookups, which replaced several Windows desktop utilities |
 
-- **.NET 10 / C# development:** CLI tools, Azure Functions, early-bound models, and unit tests all run natively with the .NET SDK and VS Code or Cursor.
-- **TypeScript, web resources & PCF controls:** Node, npm, TypeScript with `@types/xrm`, Vite/esbuild form bundles, Power Apps Component Framework (PCF) controls, and headless `jsdom` tests all run fast on Apple Silicon.
-- **Power Platform CLI (`pac`):** Installs cleanly as a .NET global tool for auth profiles, solution export/unpack, Power Pages download/upload, and `pac plugin push`.
-- **Browser-based diagnostics:** Replacing several Windows desktop utilities with a [Chrome Manifest V3 side-panel extension](/builds/d365-side-panel) covers form debugging, FetchXML/Web API queries, record inspection, and metadata lookups directly inside the browser.
-
-## Four gaps that still bite on a Mac
-
-There are four real places where macOS hits friction with Microsoft's toolchain.
+## The four gaps
 
 ### 1. Registering new plug-in steps
 
-The Plug-in Registration Tool is still a Windows-only desktop app (`pac tool prt` doesn't exist on macOS or Linux), and neither the maker portal nor `pac plugin push` can register brand-new plug-in steps.
+The Plug-in Registration Tool is a Windows desktop app; `pac tool prt` doesn't exist on macOS or Linux. Neither the maker portal nor `pac plugin push` can register a brand-new step.
 
-Because steps and images are just Dataverse rows (`sdkmessageprocessingstep` and `sdkmessageprocessingstepimage`), the clean fix is to declare them in YAML alongside the C# code in Git and sync them via the Dataverse SDK from a cross-platform .NET CLI. That solves macOS development, pull-request reviews, and CI/CD in one step — covered in more detail in the [Atlas build write-up](/builds/atlas).
+But steps and images are just Dataverse rows: `sdkmessageprocessingstep` and `sdkmessageprocessingstepimage`. So I declare them in YAML next to the C# in Git and sync them with the Dataverse SDK from a cross-platform .NET CLI. That fixes macOS, makes steps reviewable in a pull request, and works in CI, all at once.
 
-### 2. Legacy `.NET Framework 4.6.2` plug-ins and merged DLLs
+```yaml
+# Sketch
+steps:
+  - plugin: Example.Plugins.ValidateOrder
+    message: Update
+    table: example_order
+    stage: PreOperation
+    mode: Synchronous
+    filteringAttributes: [example_status, example_totalamount]
+```
 
-Dataverse plug-ins still target `.NET Framework 4.6.2`. For any new plug-in work, use **Dependent Assemblies (plug-in packages, `.nupkg`)** — Microsoft doesn't support IL-merged DLLs, and packages build cleanly with standard `dotnet build`.
+### 2. `net462` plug-ins and merged DLLs
 
-When you inherit older customer solutions that still rely on merged DLLs or `FakeXrmEasy` tests targeting `net462`, `Mono` plus `dotnet-ilrepack` covers the build on macOS without switching machines:
+Dataverse plug-ins still target .NET Framework 4.6.2. For new work I use dependent assemblies (plug-in packages, `.nupkg`), which build with plain `dotnet build`. [Microsoft doesn't support ILMerge](https://learn.microsoft.com/power-apps/developer/data-platform/build-and-package#dependent-assemblies), and Learn describes dependent assemblies as doing what ILMerge did and more.
+
+Inherited solutions still use merged DLLs, or `FakeXrmEasy` tests targeting `net462`. Mono plus `dotnet-ilrepack` builds those on macOS without switching machines:
 
 ```bash
 brew install mono
@@ -50,43 +65,56 @@ export DOTNET_ROOT="/opt/homebrew/opt/dotnet/libexec"
 export PATH="$PATH:$HOME/.dotnet/tools"
 ```
 
-### 3. `pac` CLI terminal (TTY) crashes in scripts
+### 3. `pac` crashing without a terminal
 
-Some versions of the `pac` CLI crash on macOS when probing terminal capabilities inside scripts or non-interactive sub-processes. Redirecting stdin from `/dev/null` avoids the check cleanly:
+Some `pac` versions crash on macOS when they probe terminal capabilities from a script or a non-interactive subprocess. Redirecting stdin from `/dev/null` skips the probe:
 
 ```bash
 pac solution export --path ./out/solution.zip --name ExampleCore --managed false < /dev/null
 ```
 
-### 4. OS differences in .NET file locks and builds
+### 4. File locks and builds differ by OS
 
-Two cross-platform `.NET` quirks only show up once the same tooling runs across macOS, Linux CI, and Windows:
+These only show up once the same tooling runs on macOS, Linux CI and Windows.
 
-- **File-lock error codes differ by OS.** When a file lock is held by another process, Windows throws sharing/lock-violation `HResult` codes (`0x80070020` / `0x80070021`), while macOS (`errno 35`) and Linux (`errno 11`) raise `EAGAIN`/`EWOULDBLOCK`. Any CLI using lock files to coordinate parallel runs needs to handle both.
-- **Parallel builds over SMB shares.** Building a repo mounted over a network share with parallel MSBuild workers hits file locks and stale embedded resources. Pass `dotnet build -m:1` and do a clean rebuild when checking embedded assets.
+**A held file lock surfaces differently on each OS:**
 
-## Switching cleanly between customer environments
+| OS | What you get |
+|---|---|
+| Windows | `HResult` `0x80070020` (sharing violation) / `0x80070021` (lock violation) |
+| macOS | `errno 35` (`EAGAIN` / `EWOULDBLOCK`) |
+| Linux | `errno 11` (`EAGAIN` / `EWOULDBLOCK`) |
 
-When you work across several clients in the same week — jumping from a support ticket on one tenant straight into a dev deploy on another — the biggest risk isn't macOS, it's running a command against the wrong org. A simple terminal setup prevents almost every mistake:
+Any CLI that uses lock files to coordinate parallel runs has to treat all of them as "locked".
 
-- Name `pac` auth profiles consistently as `<client>-<env>` (for example `demo-dev`, `demo-test`).
-- Keep a small shell helper (`ppctx` / `ppwhere`) that switches your active profile, publisher prefix, and environment variables together — pulling secrets on demand from a password manager CLI instead of leaving `.env` files scattered on disk.
-- Keep production profiles read-only by default, and require typing the target hostname out before any write tool touches prod.
+**Parallel builds over SMB.** Building a repo mounted from a network share with parallel MSBuild workers hits file locks and stale embedded resources. I use `dotnet build -m:1`, and a clean rebuild when I'm checking embedded assets.
+
+## Keeping customer orgs apart
+
+When I go from a support ticket on one tenant straight into a dev deploy on another in the same afternoon, the real risk isn't macOS. It's running a command against the wrong org. Three habits:
+
+- Name `pac` auth profiles `<client>-<env>` (for example `demo-dev`, `demo-test`).
+- One shell helper switches the active profile, publisher prefix and environment variables together, and pulls secrets on demand from a password manager CLI instead of leaving `.env` files around.
+- Production profiles are read-only by default. Any write tool aimed at prod makes me type the target hostname first.
 
 ```bash
-# Quick context check before running any deploy command
+# Sketch: context check before any deploy command
 ppwhere() {
   echo "Context: ${PP_CONTEXT:-none} | Prefix: ${PP_PREFIX:-unset}"
   pac auth list | grep '\*'
 }
 ```
 
-## What I still keep Windows around for
+## What I still use Windows for
 
-Being honest about the last 5% saves a lot of wasted effort:
+- Vendor designers that only run on Windows: older on-premises integration designers and thick-client ERP tools.
+- The odd XrmToolBox plugin for a one-off bulk admin job that isn't worth scripting.
+- Checking Windows-specific behaviour, like MSI installers or desktop tools, on the OS they'll run on.
 
-- **Vendor Windows-only designers:** Legacy on-premises integration designers and older thick-client ERP tools.
-- **The occasional XrmToolBox plugin:** One-off bulk admin jobs that aren't worth scripting from scratch.
-- **Verifying Windows-specific behaviour:** Checking MSI installers or desktop tools on the OS they'll actually run on.
+## If you're moving to a Mac
 
-Everything else — C# plug-ins, TypeScript form scripts, declarative step deploys, headless tests, and Power Pages checks — stays comfortably on macOS and matches Linux CI out of the box.
+1. **Put plug-in steps in source control** as data and sync them with the SDK. That removes the one tool you'd otherwise need Windows for every week.
+2. **Use plug-in packages for new plug-ins.** Keep Mono and `dotnet-ilrepack` only for inherited merged DLLs.
+3. **Add `< /dev/null` to every scripted `pac` call.**
+4. **Treat Windows sharing/lock violations and `EAGAIN` the same** in any lock-file code.
+5. **Make the active org visible** before every deploy, and make prod writes ask you to type the hostname.

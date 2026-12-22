@@ -1,7 +1,8 @@
 ---
-title: "Syncing on-premises Sage 200 into Dynamics 365 without touching Sage"
-description: "Lessons from building a near-real-time multi-company sync from on-premises Sage 200 to Dynamics 365 Online: keeping Sage strictly read-only, multi-company CRM data modelling, SQL staging, watermarks, database-first error handling, and Git-driven task builds."
+title: "Syncing on-premises Sage 200 into Dynamics 365 without writing a byte to Sage"
+description: "A near-real-time multi-company Sage 200 to Dynamics 365 Online sync: NOLOCK views, a SQL staging hop holding Dataverse GUIDs and row hashes, a sp_getapplock-guarded watermark, a nightly full pass for balances that change without an edit, and errors stored on the row."
 pubDate: 2026-11-05
+updatedDate: 2026-12-21
 category: Deep Dive
 tags: [dynamics-365, sage-200, integration, sql-server, architecture, tooling]
 featured: true
@@ -11,38 +12,44 @@ draft: false
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-Bringing on-premises **Sage 200** customers, orders, and invoices into **Dynamics 365 Online** sounds straightforward on paper. In practice, the hard parts are rarely the field mappings: they're modelling multi-company ERP customers cleanly in CRM, protecting live Sage users from SQL locks, handling intermittent links without duplicates, and keeping a commercial on-site integration tool maintainable.
+```text
+Sage 200 (on-prem SQL, one DB per company)
+  → read-only NOLOCK views
+  → staging DB (same instance): GUIDs, hashes, watermark, errors
+  → on-site integration platform
+  → Dynamics 365 Online
+```
 
-Here is what ended up working on a real multi-company Sage 200 sync — including the mistakes we caught early.
+The field mappings were the easy part. The hard parts were modelling multi-company ERP customers in CRM, not locking live Sage users, surviving a flaky link without duplicates, and keeping a commercial on-site integration tool maintainable. This is what worked, including the mistakes I caught early.
 
-## The setup
+## Constraints
 
-Nothing about this is a native Microsoft integration:
+- **Sage 200** runs on an on-premises SQL Server, with each trading company in its own database.
+- **Dynamics 365** is online.
+- In between is a **commercial integration platform** installed on-site. It's the only thing that can see both the local SQL Server and Dataverse.
+- I had no interactive access to the on-site server. SQL scripts and task exports were built locally, imported on-site, and checked from returned logs.
 
-- **Sage 200** runs on an on-premises SQL Server with several trading companies, each in its own database.
-- **Dynamics 365** runs online in Microsoft's cloud.
-- Sitting in between is a **commercial third-party integration platform** installed on-site — the only piece that can see both the local SQL Server and Dataverse.
+Slow round trips forced every change to be small and easy to verify.
 
-We didn't have direct interactive access to the customer's on-site server; SQL scripts and task exports were built locally, imported on-site, and checked from returned logs. Slow round trips force good discipline: keep every change small, deliberate, and easy to verify.
+## Three rules, agreed before any SQL
 
-## Three ground rules agreed up front
+1. **Never write to Sage.** It's the financial system of record. No triggers, no SQL Change Tracking, no helper tables in Sage's databases. Anything touching Sage's schema becomes a problem at the next ERP upgrade.
+2. **Send source values as they are.** If Sage has a value, send it unchanged. If it doesn't, leave the field blank. On an early test load I prefixed account numbers with a company code to keep them unique. It looked tidy and was wrong: Finance couldn't match them back to Sage. I wiped the batch and reloaded with the real codes.
+3. **Sign off awkward mappings first.** Every open question (which company owns the parent Account, how cross-company links work, what happens to dormant accounts) went into a decisions sheet with a proposed default and an agree/change column.
 
-Setting three simple rules before writing any SQL or CRM schema saved a huge amount of rework later:
+## Data model: split identity from ledger
 
-1. **Never write to Sage.** Sage is the financial system of record. No database triggers, no SQL Change Tracking, and no helper tables inside Sage's own databases — anything touching Sage's schema becomes a headache at the next ERP upgrade.
-2. **Only send real source data to Dynamics 365.** If Sage has a value, send it as it is; if it doesn't, leave the field blank. On an early test load I added a company prefix to account numbers to keep them tidy and unique across companies — it looked clean, and it was wrong because Finance couldn't match those numbers back to Sage. We wiped the batch and reloaded with the real account codes.
-3. **Sign off the awkward mapping rules before building.** Every open mapping question (which company owns the parent Account, how cross-company links work, what happens to dormant accounts) went into a short decisions sheet with a proposed default and an agree/change column before build started.
+One customer buying from several trading companies doesn't flatten onto Account cleanly. I split it:
 
-## Modelling multi-company Sage accounts in Dynamics 365
+| Table | Holds | Key |
+|---|---|---|
+| **Account** (standard) | The customer as a whole, with the primary Sage customer code unchanged | — |
+| **Sage Account** (custom child) | One trading company's ledger record under the parent Account | Composite alternate key `company + customer code`, so creates and updates are idempotent |
+| Orders, order lines, invoices, invoice lines | Financial records | Parented to the **Sage Account**, so figures stay with the right company and still roll up to the Account |
 
-When one commercial customer buys from multiple Sage trading companies, flattening everything onto the standard Account table gets messy fast. Splitting commercial identity from ERP ledger accounts kept both Sales and Finance happy:
+**Don't link on matching codes.** The same customer code in two Sage companies is often a different business; short codes get reused across ledgers. Secondary companies link through an explicit reference field pointing at the primary company's customer code.
 
-- **Account (standard CRM parent):** Represents the customer as a whole, holding the primary Sage customer code unchanged.
-- **Sage Account (custom child table):** Holds each trading company's specific ledger record under the parent Account, with a **Dataverse composite alternate key** (`company + customer code`) so creates and updates stay idempotent with zero duplicates.
-- **Linking across companies:** Don't assume the same customer code in two Sage companies belongs to the same customer — unrelated businesses frequently share short codes across ledgers. Link secondary companies using an explicit reference field pointing back to the primary company's customer code.
-- **Orders and invoices:** Orders, order lines, invoices, and invoice lines hang off the specific **Sage Account**, so financial figures stay attributed to the right trading company while still rolling up under the main Account.
-
-## Why two hops through SQL staging earned its keep
+## Why two hops through staging
 
 <Excalidraw
   src="/diagrams/sage-sync-architecture.svg"
@@ -51,57 +58,83 @@ When one commercial customer buys from multiple Sage trading companies, flatteni
   caption="Keeping Sage 200 strictly read-only behind a local staging database makes retries, change detection and troubleshooting far simpler than pushing straight to the cloud."
 />
 
-Instead of reading Sage and pushing straight into Dynamics 365 in one leap, data moves in two hops: **Sage 200 → local SQL staging database → Dynamics 365**.
+Sage → staging DB on the same instance → Dynamics 365. It felt like extra moving parts on day one and paid for itself straight away:
 
-Adding a staging database on the same SQL instance felt like extra moving parts on day one, and paid for itself almost immediately:
-
-- **It stores the Dynamics 365 record IDs.** Once a row is created in Dataverse, staging keeps the returned GUID. Every later update targets that ID directly instead of searching CRM on every run — faster, and no *"found two matches"* surprises.
-- **It's restartable per row.** If the connection drops halfway through a batch, the next run picks up strictly from the remaining pending rows.
-- **It detects real changes.** Hashing the mapped columns in staging means unchanged rows aren't needlessly re-pushed to Dataverse — saving API calls during full reconciliations.
-- **Errors live next to the data.** Failed rows, retry counts, and real connector errors sit in queryable SQL tables instead of disappearing into flat log files.
+- **It stores the Dataverse GUID.** After a create, staging keeps the returned id. Every later update targets it directly. No CRM lookup per row, and no "found two matches".
+- **It's restartable per row.** If the link drops mid-batch, the next run picks up the remaining pending rows.
+- **It detects real change.** A hash of the mapped columns means unchanged rows aren't re-sent, which saves API calls on full reconciliations.
+- **Errors sit next to the data.** Failed rows, retry counts and the connector's error text are in queryable tables, not flat log files.
 
 ## Reading Sage without blocking staff
 
-An earlier integration in the same environment had caused SQL locking issues inside Sage, blocking staff from saving orders. Avoiding live table locks was non-negotiable.
+An earlier integration in the same environment had caused SQL locking in Sage and blocked staff from saving orders. That couldn't happen again.
 
-Working with the Sage admin, every extract reads through dedicated **read-only `NOLOCK` views** in the staging database rather than hitting Sage's tables directly, backed by indexes on the busiest tables' last-modified columns. That gave the DBA one clean boundary to grant permissions on and kept reads off live transactional locks.
+With the Sage admin, every extract reads through dedicated **read-only `NOLOCK` views** in the staging database, never Sage's tables directly, backed by indexes on the busiest tables' last-modified columns. The DBA gets one boundary to grant permissions on, and reads stay off live transactional locks.
 
-`NOLOCK` has well-known trade-offs (dirty reads or briefly skipped rows during updates), so the staging layer designs around them: column hashing ensures a half-written row is overwritten cleanly on the next pass, a small watermark overlap catches boundary edits, and a nightly full extract catches anything missed.
+`NOLOCK` can give dirty reads or briefly skip rows mid-update. The design absorbs that:
 
-## Near real time with a watermark — and why the nightly full pass is essential
+| `NOLOCK` risk | What catches it |
+|---|---|
+| Half-written row read | Hash differs on the next pass, row is overwritten |
+| Edit on the watermark boundary | Small overlap window on the watermark |
+| Row skipped entirely | Nightly full extract |
 
-Running a full extract on a coarse schedule felt slow once we saw the change check only took seconds. Moving to a lightweight watermark pattern worked far better:
+## Watermark, and why the nightly pass is required
 
-- On a short schedule, a quick query checks for any newer last-modified timestamp across the key source tables. If nothing changed, the run exits almost immediately.
-- When something moved, the stored procedure pulls from the stored watermark with a small overlap window, guarded by a **SQL application lock (`sp_getapplock`)** so two scheduled runs can never step on each other.
-- **A nightly full extract still runs as a safety net.**
+A full extract on a coarse schedule felt slow once I saw the change check took seconds. So:
 
-That nightly safety net turned out to be essential for a reason that's easy to overlook: **overdue balances change simply because a due date passes**, even though nobody opened or edited the record in Sage — so no modified timestamp moves. Without a periodic full pass through the hash check, customer overdue balances in Dynamics would quietly drift out of date.
+- On a short schedule, a cheap query looks for any newer last-modified timestamp across the key tables. Nothing new: exit.
+- Something moved: the stored procedure pulls from the stored watermark minus a small overlap, inside **`sp_getapplock`** so two runs can never overlap.
+- **A nightly full extract still runs.**
 
-## Error handling: database first, email last
+```sql
+-- Sketch
+EXEC @rc = sp_getapplock @Resource = 'sage_sync', @LockMode = 'Exclusive',
+                         @LockOwner = 'Session', @LockTimeout = 0;
+IF @rc < 0 RETURN;  -- another run holds it
 
-A common pattern in older integration tools is writing a text log file and emailing it at the end of every run. On a five-minute schedule that fails in two opposite ways: either it floods inboxes with up to 288 "all OK" emails a day until everyone sets up an inbox rule to delete them, or the task crashes halfway through and never sends an email at all.
+IF NOT EXISTS (SELECT 1 FROM v_sage_changes WHERE modified > @watermark)
+BEGIN
+    EXEC sp_releaseapplock @Resource = 'sage_sync', @LockOwner = 'Session';
+    RETURN;
+END
 
-Moving error handling into the staging database works far better:
+-- extract WHERE modified > DATEADD(minute, -@overlap, @watermark), hash, stage
+```
 
-1. **Store the real connector error text directly on the failed staging row** — never a generic *"failed"* flag.
-2. **Let individual bad rows fail without aborting the batch** by routing step errors to a dedicated mark-failed path.
-3. **Retry transient failures automatically** (for example, three times) before flagging a row as *needs action* for support.
-4. **Expose practical SQL monitoring views** answering what support actually needs: health per company and table, failed rows with exact errors, rows stuck for more than two hours with the reason (such as *"parent account not in Dynamics yet"*), mapping gaps, and last 24 hours of throughput.
-5. **Email only when action is needed** (active failures, overdue extracts, stuck queues), plus one predictable daily summary so you know monitoring is still running.
+The nightly pass isn't optional. **Overdue balances change because a due date passes.** Nobody edits the record, so no modified timestamp moves, and the watermark never sees it. Without a periodic full pass through the hash check, overdue balances in Dynamics drift.
 
-One support pattern worth remembering: if an entire batch suddenly fails in the same second with **blank error messages**, it's almost never bad source data — it's usually the connector or Dynamics endpoint dropping out. Check for half-created records before retrying the lot.
+## Errors: in the database first, email last
 
-## Keeping repetitive integration tasks out of dialog boxes
+The usual pattern in older integration tools is a text log emailed at the end of each run. On a five-minute schedule that fails both ways: up to 288 "all OK" emails a day until everyone has an inbox rule deleting them, or a mid-run crash that sends nothing at all.
 
-A multi-entity sync inside a drag-and-drop designer quickly grows past 60 steps and 80 links. Maintaining that manually through modal windows invites copy-paste mistakes. Moving the authored SQL, scripts, and mappings into Git and generating the binary exports from a verified template — covered in [Patching a proprietary binary export format](/articles/patching-binary-export-formats) — turned dialog clicks into normal pull-request diffs.
+What I did instead:
 
-## Gotchas that caught us out
+1. **Store the connector's real error text on the failed staging row.** Never a bare "failed" flag.
+2. **Let bad rows fail without aborting the batch.** Step errors route to a mark-failed path.
+3. **Retry transient failures** (three times) before marking a row *needs action*.
+4. **Give support SQL views for what they actually ask:** health per company and table, failed rows with exact errors, rows stuck over two hours with the reason (e.g. "parent account not in Dynamics yet"), mapping gaps, last 24 hours of throughput.
+5. **Email only when action is needed** (active failures, overdue extracts, stuck queues), plus one daily summary so you know monitoring is alive.
 
-- **Check dev source freshness first.** Early on, the development copy of Sage was weeks out of date and we lost hours chasing *"missing"* records that simply hadn't been created in that backup yet.
-- **Wiping Dynamics dev means resetting staging IDs too.** Clearing records in CRM without clearing the stored Dataverse GUIDs in staging makes the next run fail trying to update rows that no longer exist.
-- **Entity-scoped business rules hit integrations too.** A Dynamics business rule scoped to *Entity* silently rejected a batch of contacts until we spotted that the integration user hits the exact same validation rules as end users.
-- **Don't only test as System Administrator.** Normal users couldn't see the new Sage tables until security role privileges were added — easy to miss when verifying as an admin.
-- **Legacy connector endpoints.** Older CRM connectors sometimes need an explicit service endpoint override before they'll talk to a modern Dataverse org cleanly.
+One pattern worth knowing: if a whole batch fails in the same second with **blank error messages**, it's almost never source data. It's the connector or the Dynamics endpoint dropping out. Check for half-created records before retrying the lot.
 
-Most of the reliability on an ERP integration comes from the boring fundamentals: read-only views, a staging layer holding GUIDs and hashes, a watermark with a nightly reconciliation pass, and error logs you can actually query.
+## Keeping the task out of dialog boxes
+
+A multi-entity sync in a drag-and-drop designer grows past 60 steps and 80 links. Editing that through modal windows invites copy-paste mistakes. I moved the authored SQL, scripts and mappings into Git and generated the binary exports from a verified template, covered in [Patching a proprietary binary export format](/articles/patching-binary-export-formats). Dialog clicks became pull-request diffs.
+
+## What caught me out
+
+- **Stale dev source.** The dev copy of Sage was weeks old. I lost hours chasing "missing" records that didn't exist in that backup yet.
+- **Wiping Dynamics dev means clearing staging GUIDs too.** Otherwise the next run tries to update rows that no longer exist.
+- **Entity-scoped business rules apply to the integration user.** One silently rejected a batch of contacts.
+- **Testing only as System Administrator.** Normal users couldn't see the new Sage tables until the security roles got the privileges.
+- **Older CRM connectors** sometimes need an explicit service endpoint override before they'll talk to a current Dataverse org.
+
+## If you're building one
+
+1. Agree in writing: nothing writes to the ERP, and values go across unchanged.
+2. Read through `NOLOCK` views in a separate database, with indexes on last-modified columns.
+3. Stage every row with its Dataverse GUID and a hash of the mapped columns.
+4. Use an alternate key for idempotent upserts on the per-company table.
+5. Watermark with an overlap, guarded by `sp_getapplock`, plus a nightly full pass for anything that changes without an edit.
+6. Put the real error text on the row, retry a few times, and only email when someone has to act.

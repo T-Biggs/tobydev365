@@ -1,7 +1,8 @@
 ---
-title: "Seven things to check first in a Power Pages security review"
-description: "How to run a read-only Power Pages security check from a downloaded portal snapshot, the seven real-world misconfigurations that show up most often, and how to package fixes into safe phases."
+title: "Seven things to check first in a Power Pages security review, from a pac pages download"
+description: "A read-only Power Pages review done as code: additive table permissions, Webapi/* field lists, CSP frame-ancestors overriding X-Frame-Options, OIDC validation flags, unescaped Liquid in FetchXML, and how to phase the fixes."
 pubDate: 2026-11-18
+updatedDate: 2026-12-21
 category: Deep Dive
 tags: [power-pages, security, dataverse, web-api]
 featured: true
@@ -11,15 +12,21 @@ draft: false
 
 import Excalidraw from '@/components/Excalidraw.astro';
 
-Most Power Pages security problems aren't exotic platform bugs. They're configuration mistakes built up over months of quick fixes, copied starter templates, and old settings nobody felt safe deleting once the portal went live.
+```text
+All Registrations (legacy)   example_registration   Scope: Global   Read   Web role: Authenticated Users
+```
 
-The best way to review a live portal is strictly read-only: download the site metadata locally with `pac pages download`, open the folder in your editor, and inspect the YAML, Liquid, JavaScript, and site settings as code. Nothing touches production, everything is searchable, and you see what's actually deployed rather than what someone remembers setting up two years ago.
+That one row undid every Contact-scoped permission on the table. Any signed-in user could read everyone's registrations. Most Power Pages security problems look like this: not platform bugs, but configuration built up over months of quick fixes, copied starter templates and settings nobody felt safe deleting.
+
+I review portals read-only, as code. Download the site metadata, open the folder, and read the YAML, Liquid, JavaScript and site settings:
 
 ```bash
 pac pages download --path ./portal-snapshot --webSiteId <website-guid> --modelVersion 2
 ```
 
-Because Power Pages security spans several independent layers, one loose setting in one layer easily cancels out tighter rules elsewhere.
+Nothing touches production, everything is greppable, and you see what's deployed rather than what someone remembers setting up.
+
+Power Pages security is several independent layers. One loose setting in one layer cancels tighter rules in the others.
 
 <Excalidraw
   src="/diagrams/power-pages-security-layers.svg"
@@ -28,114 +35,122 @@ Because Power Pages security spans several independent layers, one loose setting
   caption="Each layer only protects what the layers beside it don't bypass — a single legacy Global permission or wildcard CSP quietly undermines tighter rules elsewhere."
 />
 
-These are the seven checks I run first on any Power Pages portal.
+## 1. Plain-text secrets in site settings
 
-## 1. Plain-text secrets sitting in site settings
-
-Site settings live in Dataverse as regular rows (`mspp_sitesetting` / `adx_sitesetting`), which means they get pulled straight into source control whenever someone downloads the portal. It's surprisingly common to find live credentials sitting in them in plain text:
+Site settings are ordinary Dataverse rows (`mspp_sitesetting` / `adx_sitesetting`), so they land in source control every time someone downloads the portal. I regularly find live credentials in them:
 
 - OpenID Connect client secrets (`Authentication/OpenIdConnect/*/ClientSecret`)
 - Payment webhook signing secrets
-- API keys tucked into custom JSON site settings
+- API keys inside custom JSON settings
 
-The trap that catches teams out is assuming a Key Vault flag protects everything automatically. You can have a "use Key Vault" setting switched on and still have legacy plain-text secrets sitting right beside it in other rows — readable by anyone who can view site settings in Dataverse or clone the portal repo.
+The trap is assuming a Key Vault flag covers everything. You can have "use Key Vault" switched on and still have legacy plain-text secrets in other rows, readable by anyone who can view site settings or clone the repo.
 
-**What to do:** move every secret into Azure Key Vault references or environment variables, delete the plain-text rows, and rotate any secret that has ever been committed or exported.
+**Fix:** move every secret to Azure Key Vault references or environment variables, delete the plain-text rows, and rotate anything that has ever been committed or exported.
 
-## 2. Global table permissions layered over Contact-scoped ones
+## 2. Global permissions layered over Contact-scoped ones
 
-Table permissions control which Dataverse records a portal user can reach, and the scopes (`Global`, `Account`, `Contact`, `Parent`, `Self`) are additive. A portal grants the **union** of every active permission attached to any of a user's web roles.
+Table permission scopes (`Global`, `Account`, `Contact`, `Parent`, `Self`) are additive. A user gets the **union** of every active permission on any of their web roles.
 
-Viewing permissions one record at a time hides overlaps. Laying every active permission for the same table side by side makes the problem obvious immediately:
+Reading permissions one record at a time hides overlaps. Putting every active permission for a table side by side shows them at once:
 
-| Permission | Table | Scope | Rights | Web roles | Risk |
+| Permission | Table | Scope | Rights | Web roles | Effect |
 |---|---|---|---|---|---|
-| My Registrations | `example_registration` | Contact | Read, Write, Create | Authenticated Users | Intended: own rows only |
-| All Registrations (legacy) | `example_registration` | **Global** | Read | **Authenticated Users** | Quietly exposes every user's rows |
+| My Registrations | `example_registration` | Contact | Read, Write, Create | Authenticated Users | Own rows only, as intended |
+| All Registrations (legacy) | `example_registration` | **Global** | Read | **Authenticated Users** | Every user's rows, via lists, Liquid queries or the Web API |
 
-The Contact-scoped rule looks fine on its own, but the old Global rule sitting next to it lets any signed-in user read everyone else's rows through lists, Liquid queries, or the Portal Web API.
+I build one flat table of every active permission across the portal (table, scope, rights, web roles), flag orphans with no web roles, and check which roles are auto-assigned (`Authenticated Users`, `Anonymous Users`) versus granted by hand.
 
-Build one flat table of every active permission across the portal — **table, scope, rights, web roles** — flag orphaned permissions with no web roles, and double-check which roles are auto-assigned (`Authenticated Users`, `Anonymous Users`) versus manually granted.
+## 3. Web API wildcards and leftover column lists
 
-## 3. Portal Web API wildcards and leftover column lists
+The portal Web API is controlled by `Webapi/<table-name>/enabled` and `Webapi/<table-name>/fields`. Two patterns cause exposure:
 
-The Power Pages Web API is controlled through site settings (`Webapi/<table-name>/enabled` and `Webapi/<table-name>/fields`). Two patterns cause real exposure:
-
-- **Wildcards (`*`) in `fields`.** Using `*` exposes every column on the table, including internal flags, pricing columns, or staff notes never meant for the browser. Microsoft has deprecated `*` on anonymous system tables (error `90040122`), but custom tables and authenticated endpoints still need explicit column allow-lists.
-- **Leftover column lists on disabled endpoints.** Even when `enabled` is `false`, check whether sensitive columns are still listed in `fields` — if someone flips `enabled` back to `true` while troubleshooting, those columns go live immediately.
+- **`*` in `fields`.** It exposes every column, including internal flags, pricing and staff notes. Microsoft first deprecated `*` on anonymous system tables (error `90040122`). Learn now says `*` is [not supported on any site from 14 September 2026](https://learn.microsoft.com/troubleshoot/power-platform/power-pages/migrate-web-api-wildcard): requests to a table configured with `*` fail until it's replaced with explicit columns or a **Power Pages Web API Columns** system view (`Webapi/<table-name>/UseFieldsFromView`, [site version 9.8.8.x+](https://learn.microsoft.com/power-pages/configure/web-api-overview#site-settings-for-the-web-api)). So on current sites a wildcard is more likely to break things than leak, but older exports and exemptions still carry it.
+- **Column lists on disabled endpoints.** With `enabled` set to `false`, check what's still in `fields`. If someone flips it back to `true` while troubleshooting, those columns go live immediately.
 
 ```yaml
-# Avoid: exposes every column on the table
+# Avoid: every column on the table
 Webapi/example_registration/enabled: "true"
 Webapi/example_registration/fields: "*"
 
-# Better: explicit allow-list of the exact columns the UI reads
+# Better: exactly the columns the UI reads
 Webapi/example_registration/enabled: "true"
 Webapi/example_registration/fields: "example_registrationid,example_status,createdon"
 ```
 
-Always check `Webapi/*` settings right next to the table permissions for that table — an endpoint is only as tight as the looser of the two.
+Read the `Webapi/*` settings next to the table permissions for the same table. The endpoint is only as tight as the looser of the two.
 
-## 4. CORS and framing headers that cancel each other out
+## 4. CORS and framing headers that cancel out
 
-Portal HTTP response headers are also configured via site settings, and two combinations cause trouble:
+Response headers are site settings too. Two combinations come up:
 
-- **Overly broad CORS rules.** Combining `Access-Control-Allow-Origin: *` with `Access-Control-Allow-Credentials: true` and wildcard allowed headers is invalid under the browser CORS spec and usually means cross-origin access was opened up without review. Restrict origins to the exact hostnames that legitimately call the portal.
-- **`frame-ancestors *` in CSP overriding `X-Frame-Options`.** Many sites set `X-Frame-Options: SAMEORIGIN` to block clickjacking while also carrying a loose `Content-Security-Policy` header with `frame-ancestors *`. In modern browsers, CSP `frame-ancestors` wins over `X-Frame-Options`, so any site on the internet can still embed the portal in an iframe.
+- **Broad CORS.** `Access-Control-Allow-Origin: *` with `Access-Control-Allow-Credentials: true` and wildcard allowed headers is invalid under the browser CORS spec. It usually means cross-origin access was opened without review. Restrict origins to the exact hosts that call the portal.
+- **`frame-ancestors *` overriding `X-Frame-Options`.** Sites set `X-Frame-Options: SAMEORIGIN` against clickjacking, then carry a CSP with `frame-ancestors *`. Modern browsers let CSP `frame-ancestors` win, so any site can still frame the portal.
 
 ```text
 # Loose (overrides X-Frame-Options: SAMEORIGIN)
 Content-Security-Policy: frame-ancestors *; connect-src *; form-action *;
 
-# Tightened to the exact hosts that legitimately embed or receive requests
+# Tightened to the hosts that actually embed or receive requests
 Content-Security-Policy: frame-ancestors 'self' https://www.example.com; connect-src 'self' https://api.example.com; form-action 'self';
 ```
 
-Verify the live headers with `curl -sI https://<portal-host>/` instead of assuming the site settings took effect — portal caching and duplicate setting rows both mask changes.
+Check the live headers with `curl -sI https://<portal-host>/`. Portal caching and duplicate setting rows both hide whether a change took effect.
 
-## 5. OpenID Connect validation flags and brute-force limits
+## 5. OIDC validation flags and login throttling
 
-If the portal signs users in through an external OpenID Connect (OIDC) provider, check every `Authentication/OpenIdConnect/*` setting:
+If the portal signs in through an external OpenID Connect provider, read every `Authentication/OpenIdConnect/*` setting:
 
-- Confirm **`ValidateIssuer`** and **`ValidateAudience`** aren't turned off — disabling them is a common setup shortcut that easily survives into production.
-- Check whether open registration, local login, and invitations actually match what the business expects.
-- Check login-throttling thresholds — and respect Microsoft's exact spelling. The IP lockout setting is famously spelt `Authentication/LoginThrottling/MaxInvaildAttemptsFromIPAddress` (*Invaild*, not *Invalid*). "Fixing" the typo causes the portal to ignore it silently.
+- **`ValidateIssuer`** and **`ValidateAudience`** must not be off. Turning them off is a setup shortcut that survives into production.
+- Open registration, local login and invitations should match what the business expects.
+- Login throttling thresholds should be set, with Microsoft's spelling. The IP lockout setting is `Authentication/LoginThrottling/MaxInvaildAttemptsFromIPAddress`, *Invaild* not *Invalid*. "Fixing" the typo makes the portal ignore it silently.
 
-## 6. Browser-only business rules and unescaped Liquid / FetchXML
+## 6. Browser-only rules and unescaped Liquid
 
-Whenever a portal handles bookings, pricing, discount codes, or approvals, check the custom JavaScript and Liquid templates carefully:
+Anywhere the portal handles bookings, pricing, discount codes or approvals:
 
-- **Business rules that only run in JavaScript.** Hiding a button, forcing an "invoice only" path, or checking rate eligibility in browser JS is helpful UX, not security. Anyone can edit the request in DevTools — enforce those rules server-side (plug-ins, Custom APIs, or Azure Functions).
-- **Raw query parameters dropped into FetchXML.** Watch for Liquid templates pulling `request.params['...']` straight into a `{% fetchxml %}` filter without escaping XML characters:
+- **Rules that only run in JavaScript.** Hiding a button, forcing an "invoice only" path or checking rate eligibility in the browser is UX, not security. Anyone can edit the request in DevTools. Enforce it server-side: plug-ins, Custom APIs or Azure Functions.
+- **Query parameters dropped into FetchXML.** Look for `request.params['...']` going straight into a `{% fetchxml %}` filter:
 
 ```liquid
-{# Fragile: raw query parameter dropped straight into FetchXML #}
+{# Fragile: raw query parameter in FetchXML #}
 <condition attribute="example_code" operator="eq" value="{{ request.params['code'] }}" />
 
-{# Safer: escape XML characters (and validate expected format first) #}
+{# Safer: escape XML characters, and validate the expected format first #}
 {% assign safe_code = request.params['code'] | default: '' | strip | xml_escape %}
 <condition attribute="example_code" operator="eq" value="{{ safe_code }}" />
 ```
 
-- **Unescaped HTML output and `| liquid`.** Rendering untrusted input without `| escape` or passing user values through `| liquid` opens up XSS or template injection — even on older pages people forgot were still live.
+- **Unescaped output and `| liquid`.** Rendering untrusted input without `| escape`, or passing user values through `| liquid`, gives you XSS or template injection, often on old pages nobody remembers are live.
 
-## 7. Leftover pages, duplicate settings, and dead templates
+## 7. Leftover pages, duplicate settings, dead templates
 
-Mature Power Pages sites almost always carry baggage from starter templates and past redesigns:
+Mature portals carry baggage from starter templates and redesigns:
 
-- **Duplicate pages** (for example `/events-1` next to `/events`) missing the web page access control rules applied to the live page.
-- **Published starter pages and templates** still reachable by direct URL, often carrying legacy Liquid or JavaScript.
-- **Duplicate site settings** where the same setting name appears two or three times with conflicting values, making it unpredictable which one wins after a cache clear.
+- **Duplicate pages** such as `/events-1` next to `/events`, without the web page access control rules on the live one.
+- **Published starter pages and templates** still reachable by URL, with old Liquid or JavaScript.
+- **Duplicate site settings**: the same name two or three times with different values, so which one wins after a cache clear is unpredictable.
 
-Retiring dead pages and deduplicating settings shrinks the attack surface and avoids nasty surprises during future deployments.
+Retiring them shrinks the attack surface and removes surprises from later deployments.
 
-## Structuring the fix plan so it actually gets done
+## Phasing the fixes
 
-Handing a customer a 40-page audit dump usually means nothing gets fixed because nobody knows where to start without risking live users. Breaking findings into four small, ordered phases works much better:
+A 40-page audit usually gets nothing fixed, because nobody knows where to start without risking live users. Four small ordered phases get acted on:
 
-1. **Quick wins in one upload:** remove unused Global permissions, tighten Web API field lists, and clean up duplicate settings.
-2. **Secrets and rotation:** move plain-text secrets to Key Vault and rotate anything exposed.
-3. **Headers and auth tightening:** narrow CORS/CSP and re-enable OIDC issuer/audience validation, tested in a non-prod copy first.
-4. **Server-side rules and housekeeping:** move browser-only business rules to the server and retire dead pages.
+| Phase | Contents | Why this order |
+|---|---|---|
+| 1. Quick wins, one upload | Remove unused Global permissions, tighten `Webapi/*/fields`, dedupe settings | Low risk, biggest exposure removed |
+| 2. Secrets | Move plain-text secrets to Key Vault, rotate anything exposed | Needs coordination with the identity and payment providers |
+| 3. Headers and auth | Narrow CORS/CSP, re-enable OIDC issuer/audience validation | Can break sign-in or embedding; test on a non-prod copy first |
+| 4. Server-side rules, housekeeping | Move browser-only rules to the server, retire dead pages | Real build work; least urgent once 1–3 are done |
 
-Give each phase its own smoke test and rollback note. Most of the real risk usually disappears in the first two phases without turning the fix into a rebuild.
+Each phase gets its own smoke test and rollback note. Most of the real risk is gone after phase 2.
+
+## If you're reviewing a portal
+
+1. `pac pages download` and work from the folder. Don't review in the live maker UI.
+2. Grep site settings for `Secret`, `Key`, `Password` and `Token`.
+3. Build the flat permissions table and look for `Global` on auto-assigned roles.
+4. Grep for `Webapi/` and compare each `fields` list with that table's permissions.
+5. `curl -sI` the live site and read CSP `frame-ancestors` and the CORS headers.
+6. Check `ValidateIssuer`, `ValidateAudience` and the spelling of `MaxInvaildAttemptsFromIPAddress`.
+7. Grep Liquid for `request.params` and `| liquid`.

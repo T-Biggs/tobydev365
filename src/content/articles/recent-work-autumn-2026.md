@@ -1,7 +1,8 @@
 ---
-title: "Autumn 2026 round-up: ERP sync, agent costs, portal security and tooling"
-description: "A round-up of what's been on my desk this autumn — syncing on-premises Sage 200 into Dynamics 365, measuring AI coding agent costs, reviewing Power Pages security, licensing lessons, and streamlining internal tools."
+title: "Autumn 2026 round-up: Sage 200 sync, $3.65 → $0.38 agent runs, portal security and tooling"
+description: "What was on my desk this autumn: a read-only Sage 200 to Dynamics 365 sync, cutting coding-agent cost per work item, a Power Pages security review, a licensing rule, and retiring a desktop UI."
 pubDate: 2026-12-01
+updatedDate: 2026-12-21
 category: Field Note
 tags: [dynamics-365, power-pages, integration, ai-agents, tooling]
 featured: false
@@ -10,36 +11,40 @@ relatedBuild: atlas
 draft: false
 ---
 
-Autumn 2026 was a busy mix of client delivery, portal reviews, and building better tooling for day-to-day Dynamics 365 work. Here is a quick round-up of what worked, what took a few iterations, and one side project I decided to retire.
+```text
+Agent run, complex item     $3.65 → $0.38
+Agent run, metadata item    ~$0.05
+Sync change check           seconds, every few minutes; full pass nightly
+```
 
-## Syncing on-premises Sage 200 into Dynamics 365
+Delivery work, portal reviews and tooling. Here's what worked, what took a few goes, and one thing I retired.
 
-The biggest project this autumn was syncing multi-company on-premises **Sage 200** (customers, orders, and invoices) into **Dynamics 365 Online** via a third-party on-site integration platform — without ever writing back to Sage.
+## Sage 200 into Dynamics 365, read-only
 
-What actually made it reliable were the practical basics: agreeing tricky multi-company mapping rules up front, reading Sage strictly through read-only `NOLOCK` views so live staff aren't blocked, staging rows locally with stored Dataverse GUIDs and column hashes, running a short-interval watermark check backed by a nightly full pass (crucial for catching overdue balances that shift purely because a due date passes), and logging failures in queryable SQL tables instead of flooding inboxes with log emails.
+Multi-company on-premises **Sage 200** (customers, orders, invoices) into **Dynamics 365 Online** through a third-party on-site integration platform, with nothing ever written back to Sage.
 
-To avoid hand-clicking 60+ steps in a drag-and-drop designer, we also kept the authored SQL and scripts in Git and patched golden vendor exports cleanly. Full write-ups: [Syncing on-premises Sage 200 into Dynamics 365](/articles/sage-200-to-dynamics-365) and [Patching a proprietary binary export format](/articles/patching-binary-export-formats).
+The reliability came from the basics. Mapping rules signed off before build. Reads only through `NOLOCK` views so staff saving orders aren't blocked. A local staging database holding each row's Dataverse GUID and a hash of its mapped columns. A short-interval watermark check, plus a nightly full pass, because overdue balances change when a due date passes and no modified timestamp moves. Failures stored as queryable rows, not emailed as logs.
 
-## Measuring AI coding agent loops on Dynamics 365 backlogs
+To avoid hand-editing 60+ steps in a drag-and-drop designer, the SQL and scripts live in Git and the vendor exports are patched from a verified template. Write-ups: [Syncing on-premises Sage 200 into Dynamics 365](/articles/sage-200-to-dynamics-365) and [Patching a proprietary binary export format](/articles/patching-binary-export-formats).
 
-Alongside client work, I ran controlled tests to see how far headless AI coding loops can get on synthetic Dynamics 365 test backlogs — and what they actually cost.
+## Cost per item for headless coding agents
 
-Early runs worked on clean test items but came in around **$3.65 per item** due to hidden context baggage, default flagship models, mechanical CLI steps, and vague error messages. Logging every stage and tightening the CLI brought complex items down to **$0.38** (and simple metadata changes down to roughly **$0.05**), though messy real-world client requirements still need a developer driving them. Full breakdown: [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs) and [Fix your CLI output before tweaking your prompt](/articles/designing-cli-output-for-ai-agents).
+I ran controlled tests of headless coding-agent loops on synthetic Dynamics 365 backlogs to see how far they get and what they cost.
 
-## Power Pages security reviews
+Early runs passed on clean items but cost about **$3.65 per item**. The causes were hidden context baggage, defaulting to the largest model, the agent doing mechanical CLI steps itself, and vague error messages. Logging every stage and tightening the CLI output brought complex items to **$0.38** and simple metadata changes to about **$0.05**. Messy real requirements still need a developer driving. Write-ups: [Cutting AI agent runs from $3.65 to $0.38 per work item](/articles/agent-run-costs) and [Fix your CLI output before tweaking your prompt](/articles/designing-cli-output-for-ai-agents).
 
-I also ran a read-only security review on a live Power Pages portal — downloading the site metadata locally and working through web roles, additive table permissions, Web API field lists, response headers, OIDC validation flags, client-side rules, and leftover starter pages.
+## Power Pages security review
 
-The pattern was familiar: almost every real risk came from small shortcuts stacked up over time, and packaging fixes into four short phases with smoke tests gets acted on far faster than a huge audit report. Full checklist: [Seven things to check first in a Power Pages security review](/articles/power-pages-security-checklist).
+A read-only review of a live portal: `pac pages download`, then web roles, additive table permissions, `Webapi/*` field lists, response headers, OIDC validation flags, client-side rules and leftover starter pages, all read as files.
 
-## Portal work & fair product licensing in Dataverse
+Almost every real risk was a small shortcut stacked on others. Four short fix phases, each with a smoke test, got acted on far faster than a long report would have. Checklist: [Seven things to check first in a Power Pages security review](/articles/power-pages-security-checklist).
 
-Working on customer portals and lightweight Dataverse product licensing also settled on one clear rule: **fail gracefully on licence expiry**. If a licence lapses, blocking new writes with a clear message while still letting users view and export their own data is far fairer — and creates far better customer conversations — than locking a team out of their own records completely.
+## Licensing rule: fail gracefully on expiry
 
-## Tooling clean-up & retiring a desktop UI
+Portal work and lightweight Dataverse product licensing settled one rule. When a licence lapses, block new writes with a clear message but keep read and export of the customer's own data. Locking a team out of their own records is unfair, and it starts a worse conversation.
 
-A few smaller tooling updates from the same stretch:
+## Tooling
 
-- **Basic run logging:** Streaming concise JSON run summaries from local CLI and agent runs into a self-hosted Postgres/Grafana setup so slow deploys and failures are measured instead of guessed.
-- **Chrome side-panel workbench ([D365 Side Panel](/builds/d365-side-panel)):** Consolidating form helpers, record inspection, `GET`-only FetchXML/Web API queries, and a production write guard into one zero-build Manifest V3 side panel.
-- **Retiring a desktop GUI wrapper:** I built a cross-platform Avalonia desktop wrapper over my CLI earlier in the year. It worked fine, but maintaining a second interface alongside the CLI and web side wasn't worth the overhead, so I shelved it and kept the focus on the core CLI.
+- **Run logging.** My CLI and agent runs stream short JSON summaries into a self-hosted Postgres and Grafana setup, so slow deploys and failures are measured, not guessed.
+- **A Chrome side panel.** Form helpers, record inspection, `GET`-only FetchXML and Web API queries, and a production write guard in one zero-build Manifest V3 side panel.
+- **Retired: a desktop GUI.** Earlier in the year I built a cross-platform Avalonia wrapper over my CLI. It worked, but a second interface alongside the CLI and the web side wasn't worth maintaining. I shelved it and kept the focus on the CLI.

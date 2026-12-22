@@ -1,7 +1,8 @@
 ---
-title: "Testing Dynamics 365 web resources and PCF controls without deploying"
-description: "How to test Dataverse HTML web resources and PCF bundles headlessly in Node with jsdom and a minimal Xrm stub, the eval and cross-realm gotchas to watch for, and where local browser overrides take over."
+title: "Testing D365 web resources and PCF bundles in Node: jsdom, a tight Xrm stub, and two realm traps"
+description: "Running Dataverse HTML web resources and compiled PCF bundles headlessly in jsdom with a minimal Xrm stub: how each hosting path really gets Xrm, why strict-mode eval breaks multi-script pages, why instanceof Date lies across realms, and where local browser overrides take over."
 pubDate: 2026-10-08
+updatedDate: 2026-12-21
 category: Deep Dive
 tags: [dynamics-365, testing, pcf, web-resources, javascript]
 featured: false
@@ -9,20 +10,23 @@ code: ART-03
 draft: false
 ---
 
-One of the slowest feedback loops in Dynamics 365 delivery is testing front-end changes. Edit a form script, HTML web resource, or Power Apps Component Framework (PCF) control, build it, upload it, publish customisations, hard-refresh the browser, click back to the test record — and then find out you mistyped a column logical name.
+```text
+edit → build → upload → publish customisations → hard refresh → reopen record
+     → find the column logical name was mistyped
+```
 
-It gets even harder when you want repeatable checks in CI or from a coding agent that can't sign into an interactive browser session.
+That's the front-end loop in Dynamics 365. Minutes per iteration, to find a mistyped logical name. It's worse when the checks need to run in CI, or from a coding agent that can't sign into an interactive browser session.
 
-Running headless checks in Node with `jsdom`, a small stand-in `Xrm`, and (when you want real data) a bearer token against a dev org cuts that loop from minutes down to seconds — and catches most regressions before anything touches a browser.
+I run these checks in Node instead: `jsdom`, a small stand-in `Xrm`, and, when I want real data, a bearer token against a dev org. The loop goes from minutes to seconds, and most regressions are caught before anything touches a browser.
 
-## Testing HTML web resources against live dev data
+## HTML web resources against live dev data
 
-For an HTML web resource page, the harness is straightforward:
+The harness:
 
 1. Load the HTML file and its scripts into `jsdom`.
-2. Attach a minimal `Xrm` stub whose `WebApi` methods either return local fixtures or forward calls to a dev org using a bearer token from an existing CLI sign-in.
-3. Wait for the page to render, then assert on the actual DOM — cards, rows, warning banners, empty states, and click handlers.
-4. Clean up any clearly tagged test records created during the check.
+2. Attach a minimal `Xrm` stub. Its `WebApi` methods either return local fixtures or forward to a dev org with a bearer token from an existing CLI sign-in.
+3. Wait for render, then assert on the DOM: cards, rows, warning banners, empty states, click handlers.
+4. Delete any clearly tagged test records the check created.
 
 ```js
 import fs from 'node:fs';
@@ -65,26 +69,24 @@ const dom = new JSDOM(fs.readFileSync('webresources/dashboard.html', 'utf8'), {
 dom.window.Xrm = createXrmStub({ orgUrl: process.env.ORG_URL, token: process.env.DV_TOKEN });
 ```
 
-Wire it up as a standard `npm run check:page` script in the repo so anyone on the team (or a CI step against dev) runs the exact same check before pushing.
+It's wired up as `npm run check:page`, so everyone on the team, and a CI step against dev, runs the same check before pushing.
 
-### Don't make the `Xrm` stub too generous
+### Keep the stub tight
 
-The easiest mistake when writing a mock `Xrm` is putting every helper you can think of onto `window.Xrm`. That gives you green local tests that break the moment the page opens inside Dynamics 365.
+The easy mistake is hanging every helper you can think of on `window.Xrm`. You get green tests that break the moment the page opens inside Dynamics, because an HTML web resource doesn't get `Xrm` the way a form script does. Learn is explicit: [the `Xrm` object isn't available in HTML web resources](https://learn.microsoft.com/power-apps/developer/model-driven-apps/clientapi/reference/getglobalcontext-clientglobalcontext.js.aspx). `parent.Xrm` works in a form container, but not when the page is loaded from the site map.
 
-Inside Dynamics, an HTML web resource reaches `Xrm` differently depending on where it's hosted:
-
-| Hosting path | How the page gets context | What your stub should mirror |
+| Hosting path | How the page gets context | What the stub should mirror |
 |---|---|---|
-| Embedded on a model-driven form | Form script passes context via `control.getContentWindow()`, or iframe reads `parent.Xrm` | Put `Xrm` on a parent frame or pass it through an init callback — not bare `window.Xrm` |
-| Stand-alone (e.g. from the site map) | Loads `ClientGlobalContext.js.aspx` and calls `GetGlobalContext()` | Expose `GetGlobalContext()` only, without form-level `Xrm.Page` helpers |
+| Embedded on a model-driven form | The form script passes context via `control.getContentWindow()`, or the iframe reads `parent.Xrm` | `Xrm` on a parent frame, or passed through an init callback. Not bare `window.Xrm`. |
+| Stand-alone (e.g. from the site map) | References `ClientGlobalContext.js.aspx` and calls `GetGlobalContext()` | `GetGlobalContext()` only, with no form-level `Xrm.Page` helpers |
 
-Crucially, an embedded HTML web resource **cannot see globals defined by form scripts**. Keeping the stand-in tight — exposing only the exact `Xrm.WebApi` calls and user settings (like first day of week) the page actually uses — catches accidental coupling immediately.
+An embedded HTML web resource also **can't see globals defined by form scripts**. If the stub exposes only the `Xrm.WebApi` calls and user settings (like first day of week) that the page actually uses, accidental coupling fails the test straight away.
 
-## Headless checks for PCF controls
+## PCF bundles
 
-Compiled PCF bundles are even cleaner to test headlessly. Load the built bundle into `jsdom` with a mock `ComponentFramework.Context` and `notifyOutputChanged` callback. Outside a Dynamics host, the bundle exposes its control constructor on the global namespace, so you can instantiate it, call `init`, call `updateView`, trigger user clicks, and inspect both the rendered DOM and outgoing Web API calls.
+Compiled PCF bundles are easier still. Outside a Dynamics host, the bundle exposes its control constructor on the global namespace. Load the built bundle into `jsdom` with a mock `ComponentFramework.Context` and a `notifyOutputChanged` callback, then call `init`, call `updateView`, click things, and inspect both the DOM and the outgoing Web API calls.
 
-This shines on edge cases that are painful to test manually in two browser tabs — like **optimistic concurrency** (making sure two users editing the same record don't silently overwrite each other):
+Where this pays off is the edge cases that are painful by hand, like **optimistic concurrency**: two users editing the same record must not silently overwrite each other.
 
 ```js
 // 1. Seed initial state and render the control
@@ -93,10 +95,10 @@ const control = new dom.window.MyNamespace.MyControl();
 control.init(mockContext, () => {}, {}, container);
 control.updateView(mockContext);
 
-// 2. Simulate another user updating the record on the server after initial load
-mockWebApi.setServerVersion('2026-10-08T09:15:00Z');
+// 2. Another user updates the record on the server after initial load
+mockWebApi.setServerVersion('<later modifiedon>');
 
-// 3. Trigger save in the UI and assert the control refuses to overwrite
+// 3. Save in the UI; the control must refuse to overwrite
 container.querySelector('[data-action="save"]').click();
 await flushPromises();
 
@@ -104,17 +106,15 @@ assert.equal(mockWebApi.updateCalls.length, 0);
 assert.match(container.textContent, /changed since you loaded/i);
 ```
 
-Repeat with unchanged server state and verify the `PATCH` succeeds. A scenario that takes five minutes of two-tab juggling in Dynamics runs in under a second in Node.
+Then the same again with the server state unchanged, asserting the `PATCH` goes through. By hand that's five minutes of juggling two browser tabs. In Node it runs in under a second.
 
-## Two pitfalls to watch out for
+## Two traps
 
-Both look obvious in hindsight and both cost time if you haven't met them before.
+### 1. Strict-mode `eval` hides top-level declarations
 
-### 1. Don't load scripts with strict-mode `eval`
+My first loader read each `.js` file and passed it to `eval` inside a strict-mode helper. Multi-script web resources broke. Strict-mode `eval` keeps top-level `let`, `const` and `function` declarations private to that one `eval` call, so script B can't see what script A declared.
 
-Reading `.js` files from disk and running them through `eval` inside a strict-mode helper breaks multi-script web resources because strict-mode `eval` keeps top-level `let`, `const`, and `function` declarations private to that single `eval` call.
-
-In a real browser page, separate `<script>` tags share the window's global scope. Inject real `<script>` elements into the `jsdom` document instead:
+In a real page, separate `<script>` tags share the window's global scope. So inject real `<script>` elements into the `jsdom` document:
 
 ```js
 function loadScript(dom, filePath) {
@@ -124,30 +124,39 @@ function loadScript(dom, filePath) {
 }
 ```
 
-That mirrors real browser execution and immediately exposes script-ordering bugs between files.
+That matches browser execution, and it surfaces script-ordering bugs between files immediately.
 
-### 2. Cross-realm `instanceof` and deep-equality failures
+### 2. Cross-realm `instanceof` and deep equality
 
-Objects, arrays, and `Date` instances created inside `jsdom` (or a Node `vm` context) live in a different JavaScript **realm** (its own global prototypes) than your test runner:
+Objects, arrays and `Date`s created inside `jsdom` (or a Node `vm` context) belong to a different **realm**, with its own global prototypes, from the test runner's:
 
-- `value instanceof Date` returns `false` even for a valid `Date` created inside `jsdom`.
-- Deep-equality assertions in some test runners fail on plain objects or arrays crossing realms.
+```js
+value instanceof Date   // false, for a valid Date created inside jsdom
+```
 
-Handle that inside the test harness rather than bending production code:
+Deep-equality assertions in some test runners also fail on plain objects or arrays that cross realms. I handle that in the harness, not by bending production code:
 
 ```js
 const plain = (value) => JSON.parse(JSON.stringify(value));
 ```
 
-Where production code genuinely needs to check a `Date` across frame boundaries, `Object.prototype.toString.call(v) === '[object Date]'` works everywhere — and that's not just a `jsdom` quirk. The exact same `instanceof Date` bug happens inside a **real Dynamics 365 form** when values cross between the main form frame and an embedded web resource iframe.
+Where production code genuinely needs to recognise a `Date` across frames, `Object.prototype.toString.call(v) === '[object Date]'` works everywhere. And this isn't only a `jsdom` quirk: the same `instanceof Date` bug happens on a **real Dynamics 365 form** when values pass between the main form frame and an embedded web resource iframe.
 
-## What headless testing does *not* prove
+## What this doesn't prove
 
-A `jsdom` harness checks your logic, DOM rendering, event wiring, and Web API payloads fast. What it **doesn't** prove is that Dynamics 365 actually passes form context, user settings, CSS layout, or security-role-filtered data in the exact shape your stub assumed.
+`jsdom` checks logic, DOM rendering, event wiring and Web API payloads. It doesn't prove that Dynamics passes form context, user settings, CSS layout or security-role-filtered data in the shape the stub assumed. That seam needs checking in the real host at least once.
 
-Always verify that seam in the real Dynamics host at least once. To do that without waiting on a full upload-and-publish cycle during development, two browser-side tools bridge the gap cleanly:
+To do that without a full upload-and-publish cycle:
 
-- **Chrome DevTools Local Overrides** for HTML and JavaScript web resources: intercept the live script response and serve your local file straight into the open Dynamics form.
-- **Fiddler AutoResponder or Requestly** for PCF controls: redirect the hosted `bundle.js` request to your local build output while keeping the real Dynamics session, security roles, and form context intact.
+| Artefact | Tool | How |
+|---|---|---|
+| HTML / JS web resources | Chrome DevTools Local Overrides | Serve your local file in place of the live script response, in the open Dynamics form |
+| PCF controls | Fiddler AutoResponder or Requestly | Redirect the hosted `bundle.js` request to your local build output, keeping the real session, security roles and form context |
 
-Between `jsdom` for fast automated checks and local overrides for live-host verification, you rarely need to deploy half-finished code just to see if a change works.
+## If you're setting this up
+
+1. **Load scripts as `<script>` elements, never through `eval`.**
+2. **Stub only what the page uses,** and put `Xrm` where the real host puts it: a parent frame for embedded pages, `GetGlobalContext()` for stand-alone ones.
+3. **Normalise values with `JSON.parse(JSON.stringify(...))`** before deep-equal assertions. Use `Object.prototype.toString` for cross-frame `Date` checks in production code.
+4. **Test concurrency both ways** (server changed, server unchanged) against a mock Web API.
+5. **Verify the host seam once with local overrides** before you deploy anything half-finished.
